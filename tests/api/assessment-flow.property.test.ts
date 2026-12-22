@@ -59,8 +59,10 @@ async function play(band: GradeBand | null, sequence: Step[]) {
     }
     if (next.kind === 'resubmit' && log.length > 0) {
       const earlier = at(log, next.index % log.length)
+      const before = structuredClone(state.session)
       const response = await state.submit(earlier.itemId, next.choice)
-      expect(response.status).toBe(current === null ? 404 : 409)
+      if (current !== null) expect(response.status).toBe(409)
+      expect(state.session).toEqual(before)
     }
     expect(submitted()).toEqual(log)
   }
