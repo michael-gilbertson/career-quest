@@ -14,6 +14,21 @@ import InconsistencyModal from './_components/InconsistencyModal'
 import { useWyrImagePreload } from './_hooks/useWyrImagePreload'
 import { GradeBand, Item, Posterior, AssessmentResult } from '@/lib/assessment'
 
+type Progress =
+  | { kind: 'none' }
+  | { kind: 'question', sessionId: string, item: Item, itemsAnswered: number }
+  | { kind: 'complete', result: AssessmentResult }
+
+async function fetchProgress({ completed = false } = {}): Promise<Progress> {
+  const { active } = await (await fetch('/api/assessment/session')).json()
+  if (active?.stopped || (!active && completed)) {
+    const { result } = await (await fetch('/api/assessment/result')).json()
+    return result ? { kind: 'complete', result } : { kind: 'none' }
+  }
+  if (!active?.item) return { kind: 'none' }
+  return { kind: 'question', sessionId: active.sessionId, item: active.item, itemsAnswered: active.itemsAnswered }
+}
+
 export default function PreferencesPage() {
   useWyrImagePreload()
 
@@ -64,6 +79,17 @@ export default function PreferencesPage() {
     }
   }, [phase, currentItem])
 
+  const applyProgress = useCallback((progress: Progress) => {
+    if (progress.kind === 'complete') {
+      receiveStop(progress.result)
+    }
+    else if (progress.kind === 'question') {
+      startSession(progress.sessionId, progress.item)
+      useAppStore.setState({ itemsAnswered: progress.itemsAnswered })
+      shownAtRef.current = Date.now()
+    }
+  }, [receiveStop, startSession])
+
   // Resume on first mount. Treat legacy persisted 'grade' phase as 'intro'.
   useEffect(() => {
     if (phase === 'grade') {
@@ -72,32 +98,15 @@ export default function PreferencesPage() {
     }
     if (phase !== 'intro') return
     let cancelled = false
-    ;(async () => {
-      try {
-        const res = await fetch('/api/assessment/session')
-        const data = await res.json()
-        if (cancelled) return
-        if (data.active) {
-          if (data.active.stopped) {
-            const rRes = await fetch('/api/assessment/result')
-            const rData = await rRes.json()
-            if (rData.result) receiveStop(rData.result as AssessmentResult)
-          }
-          else if (data.active.item) {
-            startSession(data.active.sessionId, data.active.item as Item)
-            useAppStore.setState({ itemsAnswered: data.active.itemsAnswered })
-            shownAtRef.current = Date.now()
-          }
-        }
-      }
-      catch (err) {
-        console.error('[preferences] resume fetch failed:', err)
-      }
-    })()
+    fetchProgress()
+      .then((progress) => {
+        if (!cancelled) applyProgress(progress)
+      })
+      .catch(err => console.error('[preferences] resume fetch failed:', err))
     return () => {
       cancelled = true
     }
-  }, [phase, receiveStop, startSession, setPhase])
+  }, [phase, applyProgress, setPhase])
 
   const beginNewSession = useCallback(async (band: GradeBand | null) => {
     setPhase('loading')
@@ -129,6 +138,14 @@ export default function PreferencesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, itemId: currentItem.id, choice, responseMs }),
       })
+      // The server may hold this answer already if its earlier reply was lost.
+      if (res.status === 409 || res.status === 404) {
+        const progress = await fetchProgress({ completed: res.status === 404 })
+        if (progress.kind !== 'none') {
+          applyProgress(progress)
+          return
+        }
+      }
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to submit')
       if (data.kind === 'stop') {
@@ -150,7 +167,7 @@ export default function PreferencesPage() {
       setShowCheckmark(false)
       setSubmitting(false)
     }
-  }, [sessionId, currentItem, submitting, receiveNext, receiveStop])
+  }, [sessionId, currentItem, submitting, applyProgress, receiveNext, receiveStop])
 
   const handleOptionSelect = (option: 1 | 2) => {
     if (selectedOption !== null || submitting) return
