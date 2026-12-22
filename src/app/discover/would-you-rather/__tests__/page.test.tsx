@@ -3,7 +3,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PreferencesPage from '../page'
 import { items } from '@/app/_data/items'
-import type { AssessmentResult, Posterior } from '@/lib/assessment'
+import { chooseFirstItem, startSession, type AssessmentResult, type Posterior } from '@/lib/assessment'
 import { useAppStore } from '@/store/appStore'
 import { toast } from 'sonner'
 
@@ -180,7 +180,7 @@ describe('PreferencesPage', () => {
     await act(async () => {
       sessionResponse.resolve(jsonResponse({ active: { sessionId: 'sess-1', stopped: true } }))
       await Promise.resolve()
-      resultResponse.resolve(jsonResponse({ result }))
+      resultResponse.resolve(jsonResponse({ result, sessionId: 'sess-1' }))
       await Promise.resolve()
     })
 
@@ -232,5 +232,81 @@ describe('PreferencesPage', () => {
     expect(screen.getByRole('progressbar', { name: 'Assessment progress' })).toHaveAttribute('aria-valuenow', '5')
     expect(optionButtons(item.option1.text)[0]).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: /Skip/ })).toBeEnabled()
+  })
+
+  describe('when the server already has the answer but its reply was lost', () => {
+    const shown = chooseFirstItem(items, startSession({ bank: items }))
+    const next = chooseFirstItem(items.filter(item => item.id !== shown.id), startSession({ bank: items }))
+
+    async function retry(status: number, active: unknown, { finishedSession = 'sess-1', resumeStatus = 200 } = {}) {
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+        if (input === '/api/assessment/response') return jsonResponse({ error: 'rejected' }, { status })
+        if (input === '/api/assessment/result') return jsonResponse({ result, sessionId: finishedSession })
+        return jsonResponse(resumeStatus === 200 ? { active } : { error: 'down' }, { status: resumeStatus })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      act(() => useAppStore.getState().startSession('sess-1', shown))
+      render(<PreferencesPage />)
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Skip/ }))
+      })
+    }
+
+    it('moves to the question the server is waiting on', async () => {
+      await retry(409, { sessionId: 'sess-1', item: next, itemsAnswered: 4 })
+      expect((await screen.findAllByRole('button', { name: new RegExp(next.option1.text) })).length).toBeGreaterThan(0)
+      expect(screen.getByRole('progressbar', { name: 'Assessment progress' })).toHaveAttribute('aria-valuenow', '4')
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('shows the result the server replays when the lost reply was for the last answer', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+        if (input === '/api/assessment/response') return jsonResponse({ kind: 'stop', result })
+        return jsonResponse({ active: null })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      act(() => useAppStore.getState().startSession('sess-1', shown))
+      render(<PreferencesPage />)
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Skip/ }))
+      })
+      expect(await screen.findByTestId('complete-card')).toHaveTextContent('SA')
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('shows the result when resuming finishes the session', async () => {
+      await retry(409, { sessionId: 'sess-1', item: null, itemsAnswered: 30, stopped: true })
+      expect(await screen.findByTestId('complete-card')).toHaveTextContent('SA')
+    })
+
+    it('returns to the start when the session is over', async () => {
+      await retry(404, null)
+      expect(await screen.findByRole('button', { name: /go/i })).toBeInTheDocument()
+      expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Skip/ })).not.toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not show a result that belongs to another session', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      await retry(409, { sessionId: 'sess-1', item: null, itemsAnswered: 30, stopped: true }, { finishedSession: 'sess-0' })
+      expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the question when the session lookup fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      await retry(404, null, { resumeStatus: 500 })
+      expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: /Skip/ })).toBeEnabled()
+    })
+
+    it('reports the failure when the server has nothing to resume', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      await retry(409, { sessionId: 'sess-1', item: null, itemsAnswered: 4 })
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: /Skip/ })).toBeEnabled()
+    })
   })
 })

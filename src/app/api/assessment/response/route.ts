@@ -29,17 +29,18 @@ export async function POST(request: Request) {
     const body = parsed.data
     const choice: ResponseChoice = body.choice
 
-    // Verify session belongs to this user and is active
+    // Verify session belongs to this user
     const [sessionRow] = await db.select().from(assessmentSessions)
       .where(and(
         eq(assessmentSessions.id, body.sessionId),
         eq(assessmentSessions.userId, userId),
-        isNull(assessmentSessions.completedAt),
-        isNull(assessmentSessions.abandonedAt),
       ))
       .limit(1)
-    if (!sessionRow) {
+    if (!sessionRow || sessionRow.abandonedAt || (sessionRow.completedAt && !sessionRow.result)) {
       return NextResponse.json({ error: 'Session not found or inactive' }, { status: 404 })
+    }
+    if (sessionRow.completedAt) {
+      return NextResponse.json({ kind: 'stop', result: sessionRow.result })
     }
 
     // Older sessions may contain a duplicate shown row after a submitted skip.

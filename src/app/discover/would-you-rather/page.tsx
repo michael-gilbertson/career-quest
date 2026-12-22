@@ -14,6 +14,27 @@ import InconsistencyModal from './_components/InconsistencyModal'
 import { useWyrImagePreload } from './_hooks/useWyrImagePreload'
 import { GradeBand, Item, Posterior, AssessmentResult } from '@/lib/assessment'
 
+type Progress =
+  | { kind: 'none' }
+  | { kind: 'question', sessionId: string, item: Item, itemsAnswered: number }
+  | { kind: 'complete', result: AssessmentResult }
+
+async function getJson(path: string) {
+  const res = await fetch(path)
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`)
+  return res.json()
+}
+
+async function fetchProgress(): Promise<Progress> {
+  const { active } = await getJson('/api/assessment/session')
+  if (active?.stopped) {
+    const { result, sessionId } = await getJson('/api/assessment/result')
+    return result && sessionId === active.sessionId ? { kind: 'complete', result } : { kind: 'none' }
+  }
+  if (!active?.item) return { kind: 'none' }
+  return { kind: 'question', sessionId: active.sessionId, item: active.item, itemsAnswered: active.itemsAnswered }
+}
+
 export default function PreferencesPage() {
   useWyrImagePreload()
 
@@ -64,6 +85,17 @@ export default function PreferencesPage() {
     }
   }, [phase, currentItem])
 
+  const applyProgress = useCallback((progress: Progress) => {
+    if (progress.kind === 'complete') {
+      receiveStop(progress.result)
+    }
+    else if (progress.kind === 'question') {
+      startSession(progress.sessionId, progress.item)
+      useAppStore.setState({ itemsAnswered: progress.itemsAnswered })
+      shownAtRef.current = Date.now()
+    }
+  }, [receiveStop, startSession])
+
   // Resume on first mount. Treat legacy persisted 'grade' phase as 'intro'.
   useEffect(() => {
     if (phase === 'grade') {
@@ -72,32 +104,15 @@ export default function PreferencesPage() {
     }
     if (phase !== 'intro') return
     let cancelled = false
-    ;(async () => {
-      try {
-        const res = await fetch('/api/assessment/session')
-        const data = await res.json()
-        if (cancelled) return
-        if (data.active) {
-          if (data.active.stopped) {
-            const rRes = await fetch('/api/assessment/result')
-            const rData = await rRes.json()
-            if (rData.result) receiveStop(rData.result as AssessmentResult)
-          }
-          else if (data.active.item) {
-            startSession(data.active.sessionId, data.active.item as Item)
-            useAppStore.setState({ itemsAnswered: data.active.itemsAnswered })
-            shownAtRef.current = Date.now()
-          }
-        }
-      }
-      catch (err) {
-        console.error('[preferences] resume fetch failed:', err)
-      }
-    })()
+    fetchProgress()
+      .then((progress) => {
+        if (!cancelled) applyProgress(progress)
+      })
+      .catch(err => console.error('[preferences] resume fetch failed:', err))
     return () => {
       cancelled = true
     }
-  }, [phase, receiveStop, startSession, setPhase])
+  }, [phase, applyProgress, setPhase])
 
   const beginNewSession = useCallback(async (band: GradeBand | null) => {
     setPhase('loading')
@@ -119,6 +134,11 @@ export default function PreferencesPage() {
     }
   }, [setPhase, startSession])
 
+  const returnToIntro = useCallback(() => {
+    reset()
+    setPhase('intro')
+  }, [reset, setPhase])
+
   const submitChoice = useCallback(async (choice: 1 | 2 | null) => {
     if (!sessionId || !currentItem || submitting) return
     setSubmitting(true)
@@ -129,6 +149,19 @@ export default function PreferencesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, itemId: currentItem.id, choice, responseMs }),
       })
+      // The server may hold this answer already if its earlier reply was lost.
+      if (res.status === 409 || res.status === 404) {
+        const progress = await fetchProgress()
+        if (progress.kind !== 'none') {
+          applyProgress(progress)
+          return
+        }
+        if (res.status === 404) {
+          returnToIntro()
+          toast.error('That assessment has ended. You can start a new one.')
+          return
+        }
+      }
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to submit')
       if (data.kind === 'stop') {
@@ -150,7 +183,7 @@ export default function PreferencesPage() {
       setShowCheckmark(false)
       setSubmitting(false)
     }
-  }, [sessionId, currentItem, submitting, receiveNext, receiveStop])
+  }, [sessionId, currentItem, submitting, applyProgress, receiveNext, receiveStop, returnToIntro])
 
   const handleOptionSelect = (option: 1 | 2) => {
     if (selectedOption !== null || submitting) return
@@ -162,11 +195,6 @@ export default function PreferencesPage() {
   const handleSkip = () => {
     if (selectedOption !== null || submitting) return
     submitChoice(null)
-  }
-
-  const handleRetake = () => {
-    reset()
-    setPhase('intro')
   }
 
   if (phase === 'intro') {
@@ -184,8 +212,8 @@ export default function PreferencesPage() {
     const showInconsistency = result.meta.inconsistencyFlag && !inconsistencyDismissed
     return (
       <>
-        <CompleteCard hollandCode={result.hollandCode} onRetake={handleRetake} />
-        {showInconsistency && <InconsistencyModal onDismiss={dismissInconsistency} onRetake={handleRetake} />}
+        <CompleteCard hollandCode={result.hollandCode} onRetake={returnToIntro} />
+        {showInconsistency && <InconsistencyModal onDismiss={dismissInconsistency} onRetake={returnToIntro} />}
       </>
     )
   }
