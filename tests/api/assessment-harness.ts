@@ -1,3 +1,5 @@
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { vi } from 'vitest'
 import { db } from '@/db'
 import { assessmentSessions } from '@/db/schema'
@@ -14,6 +16,10 @@ type ResponseRow = {
   choice: ResponseChoice
   responseMs: number | null
   respondedAt: Date | null
+}
+
+function requiresNull(predicate: SQL, column: 'completed_at' | 'abandoned_at') {
+  return new PgDialect().sqlToQuery(predicate).sql.includes(`"${column}" is null`)
 }
 
 // Keep the real handlers, schema predicates, item bank, and engine. Only the
@@ -43,8 +49,12 @@ export function setupSession(gradeBand: GradeBand | null = null) {
   vi.mocked(db.select).mockImplementation(() => ({
     from: (table: unknown) => {
       if (table === assessmentSessions) {
-        return { where: () => ({
-          limit: async () => session.completedAt || session.abandonedAt ? [] : [session],
+        return { where: (predicate: SQL) => ({
+          limit: async () => {
+            const hidden = (session.completedAt && requiresNull(predicate, 'completed_at'))
+              || (session.abandonedAt && requiresNull(predicate, 'abandoned_at'))
+            return hidden ? [] : [session]
+          },
           orderBy: () => ({ limit: async () => session.completedAt ? [session] : [] }),
         }) }
       }
