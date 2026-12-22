@@ -6,7 +6,7 @@ describe('flagValue', () => {
     expect(flagValue(['--onet', '11-1011.00'], 1)).toBe('11-1011.00')
   })
 
-  it.each([[['--onet']], [['--onet', '--force']]])('rejects a flag without a value: %j', (argv) => {
+  it.each([[['--onet']], [['--onet', '--force']], [['--onet', '']], [['--onet', ' ']]])('rejects a flag without a value: %j', (argv) => {
     expect(() => flagValue(argv, 1)).toThrow('--onet needs a value')
   })
 })
