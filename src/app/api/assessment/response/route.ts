@@ -36,16 +36,10 @@ export async function POST(request: Request) {
         eq(assessmentSessions.userId, userId),
       ))
       .limit(1)
-    if (!sessionRow || sessionRow.abandonedAt) {
+    if (!sessionRow || sessionRow.abandonedAt || (sessionRow.completedAt && !sessionRow.result)) {
       return NextResponse.json({ error: 'Session not found or inactive' }, { status: 404 })
     }
-    // The session may have finished on an earlier attempt whose reply was lost.
-    // Return this session's stored result so the retry recovers that reply,
-    // rather than a 404 the client can only resolve by guessing.
     if (sessionRow.completedAt) {
-      if (!sessionRow.result) {
-        return NextResponse.json({ error: 'Session not found or inactive' }, { status: 404 })
-      }
       return NextResponse.json({ kind: 'stop', result: sessionRow.result })
     }
 

@@ -279,11 +279,18 @@ describe('PreferencesPage', () => {
       expect(await screen.findByTestId('complete-card')).toHaveTextContent('SA')
     })
 
-    it.each(['sess-0', 'sess-2'])('returns to the start when the session is over and the latest result is from %s', async (finishedSession) => {
-      await retry(404, null, { finishedSession })
+    it('returns to the start when the session is over', async () => {
+      await retry(404, null)
       expect(await screen.findByRole('button', { name: /go/i })).toBeInTheDocument()
       expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Skip/ })).not.toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not show a result that belongs to another session', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      await retry(409, { sessionId: 'sess-1', item: null, itemsAnswered: 30, stopped: true }, { finishedSession: 'sess-0' })
+      expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
       expect(toast.error).toHaveBeenCalledTimes(1)
     })
 

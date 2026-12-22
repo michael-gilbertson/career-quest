@@ -150,8 +150,6 @@ export default function PreferencesPage() {
         body: JSON.stringify({ sessionId, itemId: currentItem.id, choice, responseMs }),
       })
       // The server may hold this answer already if its earlier reply was lost.
-      // A finished session replays its own result as a normal 'stop' reply, so
-      // 404 here means the session is gone; resume whatever is active instead.
       if (res.status === 409 || res.status === 404) {
         const progress = await fetchProgress()
         if (progress.kind !== 'none') {
