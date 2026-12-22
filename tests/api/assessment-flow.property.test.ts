@@ -69,13 +69,15 @@ async function play(band: GradeBand | null, sequence: Step[]) {
   return state
 }
 
+const limits = { numRuns: 40, plugins: [fc.interruptAfterTimeLimit(10_000, { failOnInterrupt: true })] }
+
 describe('assessment flow properties', () => {
   beforeEach(() => vi.resetAllMocks())
 
   it('keeps every answer and skip, in order, through any sequence of submits and resumes', async () => {
     await fc.assert(fc.asyncProperty(gradeBand, steps, async (band, sequence) => {
       await play(band, sequence)
-    }), { numRuns: 40 })
+    }), limits)
   }, 30_000)
 
   it('replays a stored log to the same state every time', async () => {
@@ -90,6 +92,6 @@ describe('assessment flow properties', () => {
         const result = finalize(first.session)
         expect(state.session.result).toEqual({ ...result, meta: { ...result.meta, completedAt: expect.any(String) } })
       }
-    }), { numRuns: 40 })
+    }), limits)
   }, 30_000)
 })
