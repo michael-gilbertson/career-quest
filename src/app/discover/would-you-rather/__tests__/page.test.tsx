@@ -270,12 +270,17 @@ describe('PreferencesPage', () => {
       expect(await screen.findByTestId('complete-card')).toHaveTextContent('SA')
     })
 
-    it.each([
-      ['the latest result belongs to an earlier session', { finishedSession: 'sess-0' }],
-      ['the session lookup fails', { resumeStatus: 500 }],
-    ])('does not show an old result when %s', async (_name, options) => {
+    it.each(['sess-0', 'sess-2'])('returns to the start when the session is over and the latest result is from %s', async (finishedSession) => {
+      await retry(404, null, { finishedSession })
+      expect(await screen.findByRole('button', { name: /go/i })).toBeInTheDocument()
+      expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Skip/ })).not.toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the question when the session lookup fails', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
-      await retry(404, null, options)
+      await retry(404, null, { resumeStatus: 500 })
       expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
       expect(toast.error).toHaveBeenCalledTimes(1)
       expect(screen.getByRole('button', { name: /Skip/ })).toBeEnabled()

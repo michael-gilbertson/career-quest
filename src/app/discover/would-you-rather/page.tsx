@@ -135,6 +135,11 @@ export default function PreferencesPage() {
     }
   }, [setPhase, startSession])
 
+  const returnToIntro = useCallback(() => {
+    reset()
+    setPhase('intro')
+  }, [reset, setPhase])
+
   const submitChoice = useCallback(async (choice: 1 | 2 | null) => {
     if (!sessionId || !currentItem || submitting) return
     setSubmitting(true)
@@ -150,6 +155,11 @@ export default function PreferencesPage() {
         const progress = await fetchProgress(res.status === 404 ? sessionId : undefined)
         if (progress.kind !== 'none') {
           applyProgress(progress)
+          return
+        }
+        if (res.status === 404) {
+          returnToIntro()
+          toast.error('That assessment has ended. You can start a new one.')
           return
         }
       }
@@ -174,7 +184,7 @@ export default function PreferencesPage() {
       setShowCheckmark(false)
       setSubmitting(false)
     }
-  }, [sessionId, currentItem, submitting, applyProgress, receiveNext, receiveStop])
+  }, [sessionId, currentItem, submitting, applyProgress, receiveNext, receiveStop, returnToIntro])
 
   const handleOptionSelect = (option: 1 | 2) => {
     if (selectedOption !== null || submitting) return
@@ -186,11 +196,6 @@ export default function PreferencesPage() {
   const handleSkip = () => {
     if (selectedOption !== null || submitting) return
     submitChoice(null)
-  }
-
-  const handleRetake = () => {
-    reset()
-    setPhase('intro')
   }
 
   if (phase === 'intro') {
@@ -208,8 +213,8 @@ export default function PreferencesPage() {
     const showInconsistency = result.meta.inconsistencyFlag && !inconsistencyDismissed
     return (
       <>
-        <CompleteCard hollandCode={result.hollandCode} onRetake={handleRetake} />
-        {showInconsistency && <InconsistencyModal onDismiss={dismissInconsistency} onRetake={handleRetake} />}
+        <CompleteCard hollandCode={result.hollandCode} onRetake={returnToIntro} />
+        {showInconsistency && <InconsistencyModal onDismiss={dismissInconsistency} onRetake={returnToIntro} />}
       </>
     )
   }
