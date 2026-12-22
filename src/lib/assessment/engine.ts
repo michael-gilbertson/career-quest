@@ -18,10 +18,8 @@ export function scoreItemForSelection(item: Item, p: Posterior): number {
     top4.has(s) && p.riasec[s].mean >= TOP_RACE_MEAN_FLOOR
   let score = 0
 
-  for (let i = 0; i < RIASEC_SCALES.length; i++) {
-    for (let j = i + 1; j < RIASEC_SCALES.length; j++) {
-      const si = RIASEC_SCALES[i]
-      const sj = RIASEC_SCALES[j]
+  for (const [i, si] of RIASEC_SCALES.entries()) {
+    for (const sj of RIASEC_SCALES.slice(i + 1)) {
       const meansClose = Math.abs(p.riasec[si].mean - p.riasec[sj].mean) < CONTEST_THRESHOLD
       const inTopRace = inRace(si) && inRace(sj)
       if (!meansClose && !inTopRace) continue
@@ -77,10 +75,10 @@ export function shouldStop(args: {
 
   const ranked = rankRiasec(p)
   const top3 = ranked.slice(0, 3)
-  const fourth = ranked[3]
+  const [, , third, fourth] = ranked
   const top3MeanFloor = Math.min(...top3.map(s => p.riasec[s].mean))
   const pooledSd = Math.sqrt(
-    (p.riasec[top3[2]].variance + p.riasec[fourth].variance) / 2,
+    (p.riasec[third].variance + p.riasec[fourth].variance) / 2,
   )
   if (top3MeanFloor - p.riasec[fourth].mean <= TOP3_SEPARATION_SD * pooledSd) return false
 
@@ -181,8 +179,9 @@ export function chooseFirstItem(bank: Item[], session: Session): Item {
     const found = bank.find(it => it.id === session.requestedFirstItemId)
     if (found) return found
   }
-  const eligible = bank.filter(it => it.dimensionContrast === 'opposite')
-  return eligible.length > 0 ? eligible[0] : bank[0]
+  const first = bank.find(it => it.dimensionContrast === 'opposite') ?? bank[0]
+  if (!first) throw new Error('The item bank is empty')
+  return first
 }
 
 export function finalize(session: Session): AssessmentResult {

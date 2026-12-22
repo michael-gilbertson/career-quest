@@ -61,7 +61,7 @@ export async function searchOccupations(filters: SearchFilters): Promise<SearchR
    * 2. Higher typical pay — annual median, or hourly × 2080 (~full-time year) when annual is null
    * 3. Title (stable tie-breaker)
    */
-  const [rows, [{ value: total }]] = await Promise.all([
+  const [rows, [totalRow]] = await Promise.all([
     db.select().from(onetOccupations)
       .where(where)
       .orderBy(
@@ -78,5 +78,5 @@ export async function searchOccupations(filters: SearchFilters): Promise<SearchR
       .where(where),
   ])
 
-  return { rows, total, page, pageSize: PAGE_SIZE }
+  return { rows, total: totalRow?.value ?? 0, page, pageSize: PAGE_SIZE }
 }

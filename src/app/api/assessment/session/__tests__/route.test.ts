@@ -15,6 +15,7 @@ import { getOrCreateUserId } from '@/lib/auth/identity'
 import { db } from '@/db'
 import { assessmentSessions } from '@/db/schema'
 import { items } from '@/app/_data/items'
+import { at } from '@/__tests__/at'
 
 describe('POST /api/assessment/session', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -105,7 +106,7 @@ describe('GET /api/assessment/session', () => {
 
   it('returns the stored unanswered item when an active session has zero answered responses', async () => {
     ;(getOrCreateUserId as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'u1', isGuest: false })
-    const unansweredItem = items[0]
+    const unansweredItem = at(items, 0)
 
     // loadActiveSession performs two selects:
     //   1) the session row (with .where(...).limit(1))
@@ -194,7 +195,7 @@ describe('GET /api/assessment/session', () => {
 
   it('falls back to the first item when a zero-answer active session has no response rows', async () => {
     ;(getOrCreateUserId as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'u1', isGuest: false })
-    const firstItem = items[0]
+    const firstItem = at(items, 0)
     const sessionSelectChain = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),

@@ -14,6 +14,7 @@ import { writeFile, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import OpenAI from 'openai'
 import { items } from '../src/app/_data/items'
+import { flagValue } from './flag-value'
 
 const STYLE_PREFIX = [
   'Flat-color vector illustration in a friendly modern storybook style.',
@@ -33,7 +34,8 @@ function parseArgs() {
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
     if (a === '--limit') opts.limit = Number(args[++i])
-    else if (a === '--ids') opts.ids = args[++i].split(',').map(s => s.trim())
+    else if (a === '--ids') opts.ids = flagValue(args, ++i).split(',')
+      .map(s => s.trim())
       .filter(Boolean)
     else if (a === '--quality') opts.quality = args[++i] as Quality
   }

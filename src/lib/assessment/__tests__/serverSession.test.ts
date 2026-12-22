@@ -14,6 +14,7 @@ import { items } from '@/app/_data/items'
 import { finalize, initialPosterior } from '@/lib/assessment'
 import { isGradeBand, loadActiveSession, rebuildSessionFromLog } from '../serverSession'
 import { db } from '@/db'
+import { at } from '@/__tests__/at'
 
 describe('isGradeBand', () => {
   it.each(['middle', 'early-hs', 'late-hs', 'college'])('accepts %s', (band) => {
@@ -58,7 +59,7 @@ describe('rebuildSessionFromLog', () => {
   })
 
   it('ignores shown-but-unanswered rows without a response timestamp', () => {
-    const firstItem = items[0]
+    const firstItem = at(items, 0)
     const { session, lastAdvance } = rebuildSessionFromLog({
       gradeBand: undefined,
       responses: [
@@ -70,12 +71,12 @@ describe('rebuildSessionFromLog', () => {
   })
 
   it('replays submitted skips and retains them in completion metadata', () => {
-    const firstItem = items[0]
+    const firstItem = at(items, 0)
     const { session, lastAdvance } = rebuildSessionFromLog({
       gradeBand: undefined,
       responses: [
         { itemId: firstItem.id, choice: null, responseMs: 500, respondedAt: new Date() },
-        { itemId: items[1].id, choice: null, responseMs: null, respondedAt: null },
+        { itemId: at(items, 1).id, choice: null, responseMs: null, respondedAt: null },
       ],
     })
     expect(session.responses).toHaveLength(1)
@@ -214,10 +215,10 @@ describe('loadActiveSession', () => {
     expect(result).not.toBeNull()
     expect(result!.gradeBand).toBeUndefined()
     expect(result!.responses).toHaveLength(2)
-    expect(result!.responses[0].itemId).toBe('item-a')
-    expect(result!.responses[0].position).toBe(1)
-    expect(result!.responses[1].itemId).toBe('item-b')
-    expect(result!.responses[1].position).toBe(2)
+    expect(at(result!.responses, 0).itemId).toBe('item-a')
+    expect(at(result!.responses, 0).position).toBe(1)
+    expect(at(result!.responses, 1).itemId).toBe('item-b')
+    expect(at(result!.responses, 1).position).toBe(2)
     // The `orderBy` clause on position must have been used.
     expect(responsesChain.orderBy).toHaveBeenCalled()
   })

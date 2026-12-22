@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { create } from 'zustand'
 import { createAssessmentSlice, AssessmentState } from '../assessmentSlice'
 import { items } from '@/app/_data/items'
+import { at } from '@/__tests__/at'
 
 function makeStore() {
   return create<AssessmentState>()((...a) => createAssessmentSlice(...a))
@@ -32,7 +33,7 @@ describe('assessmentSlice', () => {
 
   it('startSession transitions to question with current item', () => {
     const store = makeStore()
-    const item = items[0]
+    const item = at(items, 0)
     store.getState().startSession('sess-1', item)
     const s = store.getState()
     expect(s.phase).toBe('question')
@@ -42,11 +43,11 @@ describe('assessmentSlice', () => {
 
   it('receiveNext swaps currentItem to lastShownItem', () => {
     const store = makeStore()
-    store.getState().startSession('s', items[0])
-    store.getState().receiveNext(items[1], 1, null)
+    store.getState().startSession('s', at(items, 0))
+    store.getState().receiveNext(at(items, 1), 1, null)
     const s = store.getState()
-    expect(s.lastShownItem).toBe(items[0])
-    expect(s.currentItem).toBe(items[1])
+    expect(s.lastShownItem).toBe(at(items, 0))
+    expect(s.currentItem).toBe(at(items, 1))
     expect(s.itemsAnswered).toBe(1)
   })
 
@@ -62,7 +63,7 @@ describe('assessmentSlice', () => {
   it('reset clears all state', () => {
     const store = makeStore()
     store.getState().setGradeBand('middle')
-    store.getState().startSession('s', items[0])
+    store.getState().startSession('s', at(items, 0))
     store.getState().reset()
     const s = store.getState()
     expect(s.phase).toBe('intro')

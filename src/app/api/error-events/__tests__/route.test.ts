@@ -12,6 +12,7 @@ import { POST } from '../route'
 import { getSession } from '@/lib/auth/get-session'
 import { rateLimit } from '@/lib/rate-limit'
 import { db } from '@/db'
+import { at } from '@/__tests__/at'
 
 type Mock = ReturnType<typeof vi.fn>
 
@@ -49,7 +50,7 @@ describe('POST /api/error-events', () => {
     }))
 
     expect(res.status).toBe(202)
-    const insertChain = (db.insert as Mock).mock.results[0].value
+    const insertChain = at((db.insert as Mock).mock.results, 0).value
     expect(insertChain.values).toHaveBeenCalledWith(expect.objectContaining({
       source: 'client',
       severity: 'error',

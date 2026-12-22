@@ -150,10 +150,10 @@ const COMPONENTS = {
   a: withClass('a', 'text-primary underline underline-offset-2'),
   blockquote: withClass('blockquote', 'border-l-2 border-primary pl-4'),
   code: ({ children, className, node, ...rest }: { children: React.ReactNode, className: string, node: unknown }) => {
-    const match = /language-(\w+)/.exec(className || '')
-    return match
+    const language = /language-(\w+)/.exec(className || '')?.[1]
+    return language
       ? (
-        <CodeBlock className={className} language={match[1]} {...rest}>
+        <CodeBlock className={className} language={language} {...rest}>
           {children}
         </CodeBlock>
       )

@@ -11,6 +11,7 @@ import { getOrCreateUserId } from '@/lib/auth/identity'
 import { db } from '@/db'
 import { assessmentResponses, assessmentSessions } from '@/db/schema'
 import { items } from '@/app/_data/items'
+import { at } from '@/__tests__/at'
 
 const getUser = getOrCreateUserId as ReturnType<typeof vi.fn>
 const select = db.select as ReturnType<typeof vi.fn>
@@ -44,9 +45,9 @@ describe('GET /api/assessment/responses', () => {
 
   it('returns safe answered item data from the latest completed session only', async () => {
     getUser.mockResolvedValue({ id: 'u1', isGuest: false })
-    const answeredItem = items[0]
-    const skippedItem = items[1]
-    const unansweredItem = items[2]
+    const answeredItem = at(items, 0)
+    const skippedItem = at(items, 1)
+    const unansweredItem = at(items, 2)
     const sessionSelectChain = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),

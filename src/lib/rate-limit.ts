@@ -19,8 +19,9 @@ export function rateLimit(key: string, limit: number, windowMs: number): boolean
   const hits = (buckets.get(key)?.hits ?? []).filter(t => now - t < windowMs)
   const allowed = hits.length < limit
   if (allowed) hits.push(now)
-  if (hits.length > 0) {
-    buckets.set(key, { hits, expiresAt: hits[hits.length - 1] + windowMs })
+  const latest = hits[hits.length - 1]
+  if (latest !== undefined) {
+    buckets.set(key, { hits, expiresAt: latest + windowMs })
   }
   else {
     buckets.delete(key)

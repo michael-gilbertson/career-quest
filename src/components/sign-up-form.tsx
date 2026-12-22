@@ -42,7 +42,7 @@ export function SignUpForm({ className, ...props }: React.ComponentPropsWithoutR
       const { error } = await authClient.signUp.email({
         email,
         password,
-        name: email.split('@')[0],
+        name: email.split('@')[0] ?? email,
         callbackURL: '/',
       })
       if (error) {

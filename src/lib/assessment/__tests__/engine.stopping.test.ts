@@ -3,6 +3,7 @@ import { advance, finalize, FLOOR_ITEMS, shouldStop, startSession } from '../eng
 import { initialPosterior } from '../posterior'
 import { GradeBand, Posterior, ResponseChoice, RIASEC_SCALES } from '../types'
 import { item } from './builders'
+import { at } from '@/__tests__/at'
 
 function converged(): Posterior {
   const p = initialPosterior()
@@ -88,7 +89,7 @@ describe('finalize', () => {
     const bank = [item('a', { R: 3 }, { S: 3 })]
     let session = startSession({ bank })
     for (const choice of [1, null, 2] as ResponseChoice[]) {
-      session = advance({ session, bank, shownItem: bank[0], choice }).session
+      session = advance({ session, bank, shownItem: at(bank, 0), choice }).session
     }
     expect(finalize(session).meta).toMatchObject({ itemsAnswered: 2, itemsSkipped: 1 })
   })

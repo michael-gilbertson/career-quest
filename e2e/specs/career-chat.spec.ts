@@ -1,5 +1,6 @@
 import type { NeonQueryFunction } from '@neondatabase/serverless'
 import { test, expect } from '../fixtures/test-base'
+import { at } from '@/__tests__/at'
 
 const SAMPLE_CODE = '29-1141.00' // Registered Nurses — matches MOCK_CHAT_RESPONSE persona
 const SAMPLE_SLUG = 'registered-nurses'
@@ -30,14 +31,14 @@ async function seedCareerRecommendation(
     VALUES (${userId}, 'e2e-test', '{}'::jsonb, NOW())
     RETURNING id
   ` as Array<{ id: string }>
-  const sessionId = sessionRows[0].id
+  const sessionId = at(sessionRows, 0).id
 
   const runRows = await sql`
     INSERT INTO recommendation_runs (user_id, session_id, interests_snapshot, prompt, model, engine_version)
     VALUES (${userId}, ${sessionId}, ARRAY[]::text[], 'e2e', 'e2e', 'e2e-test')
     RETURNING id
   ` as Array<{ id: string }>
-  const runId = runRows[0].id
+  const runId = at(runRows, 0).id
 
   await sql`
     INSERT INTO career_recommendations (run_id, user_id, rank, onet_id, slug, title, description, why_it_matches, job_growth, salary_range)

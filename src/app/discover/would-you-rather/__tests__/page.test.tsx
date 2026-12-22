@@ -6,6 +6,7 @@ import { items } from '@/app/_data/items'
 import type { AssessmentResult, Posterior } from '@/lib/assessment'
 import { useAppStore } from '@/store/appStore'
 import { toast } from 'sonner'
+import { at } from '@/__tests__/at'
 
 vi.mock('../_hooks/useWyrImagePreload', () => ({
   useWyrImagePreload: vi.fn(),
@@ -191,7 +192,7 @@ describe('PreferencesPage', () => {
 
   it('keeps the current question retryable when answer submission fails', async () => {
     vi.useFakeTimers()
-    const item = items[0]
+    const item = at(items, 0)
     const fetchMock = vi.fn<typeof fetch>()
       .mockImplementation((input) => {
         if (input === '/api/assessment/response') {
@@ -209,7 +210,7 @@ describe('PreferencesPage', () => {
 
     render(<PreferencesPage />)
 
-    const firstChoice = optionButtons(item.option1.text)[0]
+    const firstChoice = at(optionButtons(item.option1.text), 0)
     fireEvent.click(firstChoice)
 
     expect(firstChoice).toHaveAttribute('aria-pressed', 'true')
@@ -230,7 +231,7 @@ describe('PreferencesPage', () => {
       body: expect.stringContaining('"sessionId":"sess-1"'),
     })
     expect(screen.getByRole('progressbar', { name: 'Assessment progress' })).toHaveAttribute('aria-valuenow', '5')
-    expect(optionButtons(item.option1.text)[0]).toHaveAttribute('aria-pressed', 'false')
+    expect(at(optionButtons(item.option1.text), 0)).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: /Skip/ })).toBeEnabled()
   })
 })

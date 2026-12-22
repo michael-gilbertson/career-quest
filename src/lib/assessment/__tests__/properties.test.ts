@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { initialPosterior, updatePosterior } from '../posterior'
 import { items } from '@/app/_data/items'
-import { RIASEC_SCALES } from '../types'
+import { Posterior, RIASEC_SCALES } from '../types'
 import { makeSyntheticUser, simulateChoice } from '../simulation'
+import { at } from '@/__tests__/at'
 
 describe('posterior properties', () => {
   it('total RIASEC variance never increases across a sequence of forced-choice responses', () => {
@@ -10,7 +11,7 @@ describe('posterior properties', () => {
     let p = initialPosterior()
     let prevTotalVar = sumVar(p)
     for (let i = 0; i < 20; i++) {
-      const item = items[i % items.length]
+      const item = at(items, i % items.length)
       const choice = simulateChoice(user, item, i)
       p = updatePosterior(p, item, choice)
       const totalVar = sumVar(p)
@@ -20,6 +21,6 @@ describe('posterior properties', () => {
   })
 })
 
-function sumVar(p: { riasec: Record<string, { variance: number }> }) {
+function sumVar(p: Posterior) {
   return RIASEC_SCALES.reduce((s, k) => s + p.riasec[k].variance, 0)
 }

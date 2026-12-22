@@ -110,8 +110,8 @@ async function main() {
   const existing = await db.select({ slug: onetOccupations.slug }).from(onetOccupations)
   const taken = new Set<string>(existing.map(r => r.slug))
 
-  for (let i = 0; i < codes.length; i++) {
-    await seedOne(codes[i], taken)
+  for (const [i, code] of codes.entries()) {
+    await seedOne(code, taken)
     if (i % 25 === 0) console.log(`[seed] ${i}/${codes.length}`)
     await sleep(MIN_DELAY_MS)
   }

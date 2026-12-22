@@ -137,6 +137,7 @@ Respond as a JSON array.
       durationMs: Date.now() - startedAt,
     })
       .returning({ id: recommendationRuns.id })
+    if (!run) throw new Error('Recommendation run insert returned no row')
 
     await db.insert(careerRecommendations).values(
       mergedCareers.map((c, i) => ({
