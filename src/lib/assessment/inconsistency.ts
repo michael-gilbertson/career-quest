@@ -11,7 +11,7 @@ export type ResponseRecord = {
 const CONTRADICTION_THRESHOLD = 0.3
 
 export function detectInconsistency(p: Posterior, responses: ResponseRecord[]): boolean {
-  const top = rankRiasec(p)[0]
+  const [top] = rankRiasec(p)
   const relevant = responses.filter(r => r.choice !== null
     && (r.item.option1.loadings.riasec[top] !== r.item.option2.loadings.riasec[top]))
   if (relevant.length === 0) return false

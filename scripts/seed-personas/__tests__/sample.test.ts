@@ -38,7 +38,7 @@ describe('sampleDemographics', () => {
 
   it('across 1000 samples, distribution tracks the targets within tolerance', () => {
     const rng = mulberry32(123)
-    const gender = { female: 0, male: 0, nonbinary: 0 } as Record<string, number>
+    const gender = { female: 0, male: 0, nonbinary: 0 }
     const ethnicity: Record<string, number> = {}
     const N = 1000
     for (let i = 0; i < N; i++) {

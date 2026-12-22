@@ -10,13 +10,14 @@ import {
   OccupationsListSchema,
   OnlineInterestsSummaryV2Schema,
 } from '../schemas'
+import { at } from '@/__tests__/at'
 
 describe('O*NET zod schemas', () => {
   it('parses an occupations list page', () => {
     const parsed = OccupationsListSchema.parse(occListFixture)
     expect(parsed.total).toBe(2)
     expect(parsed.occupation).toHaveLength(2)
-    expect(parsed.occupation[0].code).toMatch(/^\d{2}-\d{4}\.\d{2}$/)
+    expect(at(parsed.occupation, 0).code).toMatch(/^\d{2}-\d{4}\.\d{2}$/)
   })
 
   it('parses a v2 MNM career summary (on_the_job is an array of strings)', () => {
@@ -36,14 +37,14 @@ describe('O*NET zod schemas', () => {
     const parsed = MnmElementGroupSchema.parse([
       { id: '2.C.1', name: 'Business', element: [{ id: '2.C.1.c', name: 'accounting' }] },
     ])
-    expect(parsed[0].element[0].name).toBe('accounting')
+    expect(at(at(parsed, 0).element, 0).name).toBe('accounting')
   })
 
   it('parses a technology payload with title-keyed examples', () => {
     const parsed = MnmTechnologyV2Schema.parse([
       { code: 43231601, title: 'Accounting software', example: [{ title: 'QuickBooks', hot_technology: true }] },
     ])
-    expect(parsed[0].example[0].title).toBe('QuickBooks')
+    expect(at(at(parsed, 0).example, 0).title).toBe('QuickBooks')
   })
 
   it('parses an education payload with a nested job_zone.code', () => {

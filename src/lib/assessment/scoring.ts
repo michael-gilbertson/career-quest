@@ -1,8 +1,10 @@
 // src/lib/assessment/scoring.ts
 import { AssessmentResult, Confidence, ENGINE_VERSION, GradeBand, Posterior, RIASEC_SCALES, RiasecScale, ScaleEstimate, WORK_VALUE_SCALES, WorkValueScale } from './types'
 
-export function rankRiasec(p: Posterior): RiasecScale[] {
-  const order = [...RIASEC_SCALES]
+type RiasecRanking = [RiasecScale, RiasecScale, RiasecScale, RiasecScale, RiasecScale, RiasecScale]
+
+export function rankRiasec(p: Posterior): RiasecRanking {
+  const order: RiasecRanking = [...RIASEC_SCALES]
   return order.sort((a, b) => {
     const diff = p.riasec[b].mean - p.riasec[a].mean
     if (Math.abs(diff) < 1e-9) return RIASEC_SCALES.indexOf(a) - RIASEC_SCALES.indexOf(b)

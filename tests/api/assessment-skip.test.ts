@@ -11,6 +11,7 @@ import { GET as getResult } from '@/app/api/assessment/result/route'
 import { GET as getHistory } from '@/app/api/assessment/responses/route'
 import { type ResponseChoice } from '@/lib/assessment'
 import { setupSession } from './assessment-harness'
+import { at } from '@/__tests__/at'
 
 describe('assessment skip persistence and replay', () => {
   beforeEach(() => vi.resetAllMocks())
@@ -23,8 +24,8 @@ describe('assessment skip persistence and replay', () => {
     expect(body.kind).toBe('next')
     expect(body.item.id).not.toBe(state.first.id)
     expect(body.itemsAnswered).toBe(0)
-    expect(state.rows[0]).toMatchObject({ choice: null, respondedAt: expect.any(Date), responseMs: 1234 })
-    expect(state.rows[1]).toMatchObject({ itemId: body.item.id, respondedAt: null })
+    expect(at(state.rows, 0)).toMatchObject({ choice: null, respondedAt: expect.any(Date), responseMs: 1234 })
+    expect(at(state.rows, 1)).toMatchObject({ itemId: body.item.id, respondedAt: null })
   })
 
   it.each([{ answers: [] }, { answers: [1] }, { answers: [1, 2] }] as { answers: ResponseChoice[] }[])('advances consecutive skips after $answers and resumes the unseen item', async ({ answers }) => {
@@ -52,7 +53,7 @@ describe('assessment skip persistence and replay', () => {
     const state = setupSession()
     expect((await state.submit(state.first.id, null)).status).toBe(200)
     expect((await state.submit(state.first.id, 1)).status).toBe(409)
-    expect(state.rows[0]).toMatchObject({ choice: null, respondedAt: expect.any(Date) })
+    expect(at(state.rows, 0)).toMatchObject({ choice: null, respondedAt: expect.any(Date) })
     expect(state.rows).toHaveLength(2)
     expect(state.shownWhere).toHaveBeenLastCalledWith(and(
       eq(assessmentResponses.sessionId, state.session.id),
@@ -63,20 +64,20 @@ describe('assessment skip persistence and replay', () => {
 
   it('recovers the old first-skip failure with no outstanding row', async () => {
     const state = setupSession()
-    state.rows[0].respondedAt = new Date()
+    at(state.rows, 0).respondedAt = new Date()
     const { active } = await (await GET()).json()
     expect(active.item.id).not.toBe(state.first.id)
     expect(active.itemsAnswered).toBe(0)
     expect(state.rows).toHaveLength(2)
     expect((await state.submit(active.item.id, 1)).status).toBe(200)
-    expect(state.rows[0]).toMatchObject({ choice: null, respondedAt: expect.any(Date) })
+    expect(at(state.rows, 0)).toMatchObject({ choice: null, respondedAt: expect.any(Date) })
   })
 
   it('recovers a legacy duplicate shown row without accepting a stale answer to the skip', async () => {
     const state = setupSession()
     const { item: second } = await (await state.submit(state.first.id, 1)).json()
-    state.rows[1].respondedAt = new Date()
-    state.rows.push({ ...state.rows[1], id: 'row-3', position: 3, respondedAt: null })
+    at(state.rows, 1).respondedAt = new Date()
+    state.rows.push({ ...at(state.rows, 1), id: 'row-3', position: 3, respondedAt: null })
     expect((await state.submit(second.id, 2)).status).toBe(409)
     const { active } = await (await GET()).json()
     expect(active.item.id).not.toBe(second.id)
@@ -86,10 +87,10 @@ describe('assessment skip persistence and replay', () => {
     expect(await (await GET()).json()).toMatchObject({ active: { item: { id: active.item.id } } })
     expect(state.rows).toHaveLength(4)
     expect((await state.submit(active.item.id, 2)).status).toBe(200)
-    expect(state.rows[1]).toMatchObject({ choice: null, respondedAt: expect.any(Date) })
-    expect(state.rows[2].respondedAt).toBeNull()
+    expect(at(state.rows, 1)).toMatchObject({ choice: null, respondedAt: expect.any(Date) })
+    expect(at(state.rows, 2).respondedAt).toBeNull()
     expect(state.rows).toHaveLength(5)
-    expect(state.rows[4]).toMatchObject({ position: 5, respondedAt: null })
+    expect(at(state.rows, 4)).toMatchObject({ position: 5, respondedAt: null })
   })
 
   it.each(['before-log-reload', 'before-next-insert'])('allows resume racing a submitted skip %s', async (timing) => {
@@ -105,7 +106,7 @@ describe('assessment skip persistence and replay', () => {
     const body = await response.json()
     expect(body.kind).toBe('next')
     expect(state.rows).toHaveLength(2)
-    expect(state.rows[1]).toMatchObject({ itemId: body.item.id, respondedAt: null })
+    expect(at(state.rows, 1)).toMatchObject({ itemId: body.item.id, respondedAt: null })
     expect((await state.submit(body.item.id, 1)).status).toBe(200)
   })
 
@@ -118,7 +119,7 @@ describe('assessment skip persistence and replay', () => {
       isNull(assessmentResponses.respondedAt),
     ))
     expect(db.insert).not.toHaveBeenCalled()
-    expect(state.rows[0].respondedAt).toBeNull()
+    expect(at(state.rows, 0).respondedAt).toBeNull()
   })
 
   it.each([false, true])('retains capped skip history and handles concurrent abandonment=%s on resume', async (abandon) => {

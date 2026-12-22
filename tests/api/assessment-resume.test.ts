@@ -10,6 +10,7 @@ import { GET, POST as postSession } from '@/app/api/assessment/session/route'
 import { items } from '@/app/_data/items'
 import { ENGINE_VERSION, initialPosterior, type ResponseChoice } from '@/lib/assessment'
 import { setupSession } from './assessment-harness'
+import { at } from '@/__tests__/at'
 
 const DAY_MS = 86_400_000
 
@@ -49,17 +50,17 @@ describe('assessment progress across responses and resume', () => {
 
   it('rejects an answer to an item that was never shown', async () => {
     const state = setupSession()
-    const response = await state.submit(items[5].id, 1)
+    const response = await state.submit(at(items, 5).id, 1)
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'Item not outstanding in this session' })
     expect(state.rows).toHaveLength(1)
-    expect(state.rows[0].respondedAt).toBeNull()
+    expect(at(state.rows, 0).respondedAt).toBeNull()
   })
 
   it('has no item to resume when every submitted item has left the bank', async () => {
     const state = setupSession()
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    Object.assign(state.rows[0], { itemId: 'retired-item', choice: 1, respondedAt: new Date() })
+    Object.assign(at(state.rows, 0), { itemId: 'retired-item', choice: 1, respondedAt: new Date() })
     const response = await GET()
     expect(response.status).toBe(200)
     expect((await response.json()).active).toMatchObject({ item: null, itemsAnswered: 1 })
@@ -76,7 +77,7 @@ describe('assessment request handling', () => {
     const response = await state.submit(state.first.id, 1)
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ error: 'Session not found or inactive' })
-    expect(state.rows[0].respondedAt).toBeNull()
+    expect(at(state.rows, 0).respondedAt).toBeNull()
   })
 
   it.each([[DAY_MS, 200], [DAY_MS + 1, 400]])('limits responseMs to one day: %s gives %s', async (responseMs, status) => {

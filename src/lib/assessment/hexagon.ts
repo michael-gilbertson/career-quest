@@ -15,8 +15,10 @@ export function contrastCategory(
   scalesA: RiasecScale[],
   scalesB: RiasecScale[],
 ): DimensionContrast {
-  if (scalesA.length !== 1 || scalesB.length !== 1) return 'mixed'
-  const d = hexagonDistance(scalesA[0], scalesB[0])
+  const [a, ...restA] = scalesA
+  const [b, ...restB] = scalesB
+  if (!a || !b || restA.length > 0 || restB.length > 0) return 'mixed'
+  const d = hexagonDistance(a, b)
   if (d === 3) return 'opposite'
   if (d === 2) return 'alternate'
   if (d === 1) return 'adjacent'
