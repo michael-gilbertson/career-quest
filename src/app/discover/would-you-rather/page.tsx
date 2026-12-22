@@ -19,11 +19,18 @@ type Progress =
   | { kind: 'question', sessionId: string, item: Item, itemsAnswered: number }
   | { kind: 'complete', result: AssessmentResult }
 
-async function fetchProgress({ completed = false } = {}): Promise<Progress> {
-  const { active } = await (await fetch('/api/assessment/session')).json()
-  if (active?.stopped || (!active && completed)) {
-    const { result } = await (await fetch('/api/assessment/result')).json()
-    return result ? { kind: 'complete', result } : { kind: 'none' }
+async function getJson(path: string) {
+  const res = await fetch(path)
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`)
+  return res.json()
+}
+
+async function fetchProgress(finishedSessionId?: string): Promise<Progress> {
+  const { active } = await getJson('/api/assessment/session')
+  const finished = active?.stopped ? active.sessionId : !active && finishedSessionId
+  if (finished) {
+    const { result, sessionId } = await getJson('/api/assessment/result')
+    return result && sessionId === finished ? { kind: 'complete', result } : { kind: 'none' }
   }
   if (!active?.item) return { kind: 'none' }
   return { kind: 'question', sessionId: active.sessionId, item: active.item, itemsAnswered: active.itemsAnswered }
@@ -140,7 +147,7 @@ export default function PreferencesPage() {
       })
       // The server may hold this answer already if its earlier reply was lost.
       if (res.status === 409 || res.status === 404) {
-        const progress = await fetchProgress({ completed: res.status === 404 })
+        const progress = await fetchProgress(res.status === 404 ? sessionId : undefined)
         if (progress.kind !== 'none') {
           applyProgress(progress)
           return

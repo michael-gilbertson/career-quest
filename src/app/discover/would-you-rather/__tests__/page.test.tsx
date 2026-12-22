@@ -180,7 +180,7 @@ describe('PreferencesPage', () => {
     await act(async () => {
       sessionResponse.resolve(jsonResponse({ active: { sessionId: 'sess-1', stopped: true } }))
       await Promise.resolve()
-      resultResponse.resolve(jsonResponse({ result }))
+      resultResponse.resolve(jsonResponse({ result, sessionId: 'sess-1' }))
       await Promise.resolve()
     })
 
@@ -238,11 +238,11 @@ describe('PreferencesPage', () => {
     const shown = chooseFirstItem(items, startSession({ bank: items }))
     const next = chooseFirstItem(items.filter(item => item.id !== shown.id), startSession({ bank: items }))
 
-    async function retry(status: number, active: unknown) {
+    async function retry(status: number, active: unknown, { finishedSession = 'sess-1', resumeStatus = 200 } = {}) {
       const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
         if (input === '/api/assessment/response') return jsonResponse({ error: 'rejected' }, { status })
-        if (input === '/api/assessment/result') return jsonResponse({ result })
-        return jsonResponse({ active })
+        if (input === '/api/assessment/result') return jsonResponse({ result, sessionId: finishedSession })
+        return jsonResponse(resumeStatus === 200 ? { active } : { error: 'down' }, { status: resumeStatus })
       })
       vi.stubGlobal('fetch', fetchMock)
       act(() => useAppStore.getState().startSession('sess-1', shown))
@@ -268,6 +268,17 @@ describe('PreferencesPage', () => {
     it('shows the result when resuming finishes the session', async () => {
       await retry(409, { sessionId: 'sess-1', item: null, itemsAnswered: 30, stopped: true })
       expect(await screen.findByTestId('complete-card')).toHaveTextContent('SA')
+    })
+
+    it.each([
+      ['the latest result belongs to an earlier session', { finishedSession: 'sess-0' }],
+      ['the session lookup fails', { resumeStatus: 500 }],
+    ])('does not show an old result when %s', async (_name, options) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      await retry(404, null, options)
+      expect(screen.queryByTestId('complete-card')).not.toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: /Skip/ })).toBeEnabled()
     })
 
     it('reports the failure when the server has nothing to resume', async () => {
