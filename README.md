@@ -67,6 +67,7 @@ pnpm build         # production build
 pnpm lint          # eslint
 pnpm test          # vitest (unit)
 pnpm test:e2e      # playwright (e2e)
+pnpm test:mutation # stryker (assessment replay and resume)
 pnpm dk:generate   # generate migration from schema.ts
 pnpm dk:migrate    # apply checked-in migration SQL
 pnpm seed:onet     # seed O*NET occupation data
