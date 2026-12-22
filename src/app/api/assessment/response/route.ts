@@ -29,17 +29,24 @@ export async function POST(request: Request) {
     const body = parsed.data
     const choice: ResponseChoice = body.choice
 
-    // Verify session belongs to this user and is active
+    // Verify session belongs to this user
     const [sessionRow] = await db.select().from(assessmentSessions)
       .where(and(
         eq(assessmentSessions.id, body.sessionId),
         eq(assessmentSessions.userId, userId),
-        isNull(assessmentSessions.completedAt),
-        isNull(assessmentSessions.abandonedAt),
       ))
       .limit(1)
-    if (!sessionRow) {
+    if (!sessionRow || sessionRow.abandonedAt) {
       return NextResponse.json({ error: 'Session not found or inactive' }, { status: 404 })
+    }
+    // The session may have finished on an earlier attempt whose reply was lost.
+    // Return this session's stored result so the retry recovers that reply,
+    // rather than a 404 the client can only resolve by guessing.
+    if (sessionRow.completedAt) {
+      if (!sessionRow.result) {
+        return NextResponse.json({ error: 'Session not found or inactive' }, { status: 404 })
+      }
+      return NextResponse.json({ kind: 'stop', result: sessionRow.result })
     }
 
     // Older sessions may contain a duplicate shown row after a submitted skip.

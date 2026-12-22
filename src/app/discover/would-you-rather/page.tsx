@@ -25,12 +25,11 @@ async function getJson(path: string) {
   return res.json()
 }
 
-async function fetchProgress(finishedSessionId?: string): Promise<Progress> {
+async function fetchProgress(): Promise<Progress> {
   const { active } = await getJson('/api/assessment/session')
-  const finished = active?.stopped ? active.sessionId : !active && finishedSessionId
-  if (finished) {
+  if (active?.stopped) {
     const { result, sessionId } = await getJson('/api/assessment/result')
-    return result && sessionId === finished ? { kind: 'complete', result } : { kind: 'none' }
+    return result && sessionId === active.sessionId ? { kind: 'complete', result } : { kind: 'none' }
   }
   if (!active?.item) return { kind: 'none' }
   return { kind: 'question', sessionId: active.sessionId, item: active.item, itemsAnswered: active.itemsAnswered }
@@ -151,8 +150,10 @@ export default function PreferencesPage() {
         body: JSON.stringify({ sessionId, itemId: currentItem.id, choice, responseMs }),
       })
       // The server may hold this answer already if its earlier reply was lost.
+      // A finished session replays its own result as a normal 'stop' reply, so
+      // 404 here means the session is gone; resume whatever is active instead.
       if (res.status === 409 || res.status === 404) {
-        const progress = await fetchProgress(res.status === 404 ? sessionId : undefined)
+        const progress = await fetchProgress()
         if (progress.kind !== 'none') {
           applyProgress(progress)
           return

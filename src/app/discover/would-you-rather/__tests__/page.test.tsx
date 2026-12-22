@@ -259,8 +259,17 @@ describe('PreferencesPage', () => {
       expect(toast.error).not.toHaveBeenCalled()
     })
 
-    it('shows the result when the lost reply was for the last answer', async () => {
-      await retry(404, null)
+    it('shows the result the server replays when the lost reply was for the last answer', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+        if (input === '/api/assessment/response') return jsonResponse({ kind: 'stop', result })
+        return jsonResponse({ active: null })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      act(() => useAppStore.getState().startSession('sess-1', shown))
+      render(<PreferencesPage />)
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Skip/ }))
+      })
       expect(await screen.findByTestId('complete-card')).toHaveTextContent('SA')
       expect(toast.error).not.toHaveBeenCalled()
     })
