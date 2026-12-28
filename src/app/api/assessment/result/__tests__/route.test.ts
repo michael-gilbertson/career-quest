@@ -34,11 +34,11 @@ describe('GET /api/assessment/result', () => {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue([{ result: mockResult }]),
+      limit: vi.fn().mockResolvedValue([{ id: 'sess-1', result: mockResult }]),
     }
     ;(db.select as ReturnType<typeof vi.fn>).mockReturnValue(chain)
     const res = await GET()
     const body = await res.json()
-    expect(body.result).toEqual(mockResult)
+    expect(body).toEqual({ result: mockResult, sessionId: 'sess-1' })
   })
 })

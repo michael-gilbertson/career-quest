@@ -8,7 +8,7 @@ import { AssessmentResult } from '@/lib/assessment'
 export async function GET() {
   try {
     const { id: userId } = await getOrCreateUserId()
-    const [row] = await db.select({ result: assessmentSessions.result })
+    const [row] = await db.select({ id: assessmentSessions.id, result: assessmentSessions.result })
       .from(assessmentSessions)
       .where(and(
         eq(assessmentSessions.userId, userId),
@@ -17,7 +17,7 @@ export async function GET() {
       .orderBy(desc(assessmentSessions.completedAt))
       .limit(1)
 
-    return NextResponse.json({ result: (row?.result as AssessmentResult | undefined) ?? null })
+    return NextResponse.json({ result: (row?.result as AssessmentResult | undefined) ?? null, sessionId: row?.id })
   }
   catch (err) {
     console.error('[api/assessment/result] GET failed:', err)
