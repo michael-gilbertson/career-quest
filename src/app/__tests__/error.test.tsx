@@ -9,6 +9,7 @@ vi.mock('next/link', () => ({
 }))
 
 import ErrorBoundary from '../error'
+import { at } from '@/__tests__/at'
 
 describe('root error boundary', () => {
   let fetchMock: ReturnType<typeof vi.fn>
@@ -48,7 +49,7 @@ describe('root error boundary', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     }))
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(at(fetchMock.mock.calls, 0)[1].body)).toEqual({
       source: 'client',
       name: 'ProfileError',
       message: 'Profile failed to load',
@@ -66,7 +67,7 @@ describe('root error boundary', () => {
     render(<ErrorBoundary error={error} reset={vi.fn()} />)
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+    expect(JSON.parse(at(fetchMock.mock.calls, 0)[1].body)).toMatchObject({
       name: 'EmptyMessageError',
       message: 'Root error boundary caught an error',
     })

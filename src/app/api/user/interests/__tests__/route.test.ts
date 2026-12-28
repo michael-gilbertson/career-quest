@@ -14,6 +14,7 @@ vi.mock('@/db', () => ({
 import { GET, POST } from '../route'
 import { getOrCreateUserId } from '@/lib/auth/identity'
 import { db } from '@/db'
+import { at } from '@/__tests__/at'
 
 type Mock = ReturnType<typeof vi.fn>
 
@@ -51,8 +52,8 @@ describe('POST /api/user/interests', () => {
     ;(getOrCreateUserId as Mock).mockResolvedValueOnce({ id: 'guest_abc', isGuest: true })
     const res = await POST(postReq({ interests: ['Music'] }))
     expect(res.status).toBe(200)
-    const batched = (db.batch as Mock).mock.calls[0][0] as Array<{ __op: string, values?: Array<{ userId: string }> }>
-    expect(batched[1].values?.[0].userId).toBe('guest_abc')
+    const batched = at((db.batch as Mock).mock.calls, 0)[0] as Array<{ __op: string, values?: Array<{ userId: string }> }>
+    expect(at(batched, 1).values?.[0]?.userId).toBe('guest_abc')
   })
 
   it('replaces interests atomically without using the unsupported neon-http interactive transaction', async () => {
@@ -66,11 +67,11 @@ describe('POST /api/user/interests', () => {
 
     // Delete + insert must run in a single atomic batch.
     expect(db.batch).toHaveBeenCalledTimes(1)
-    const batched = (db.batch as Mock).mock.calls[0][0] as Array<{ __op: string, values?: unknown }>
+    const batched = at((db.batch as Mock).mock.calls, 0)[0] as Array<{ __op: string, values?: unknown }>
     expect(batched).toHaveLength(2)
-    expect(batched[0]).toEqual({ __op: 'delete' })
-    expect(batched[1].__op).toBe('insert')
-    expect(batched[1].values).toEqual([
+    expect(at(batched, 0)).toEqual({ __op: 'delete' })
+    expect(at(batched, 1).__op).toBe('insert')
+    expect(at(batched, 1).values).toEqual([
       { userId: 'u1', interest: 'Music', source: 'manual' },
       { userId: 'u1', interest: 'Coding', source: 'manual' },
     ])
@@ -98,8 +99,8 @@ describe('POST /api/user/interests', () => {
     expect(body.interests[1]).toBe('x'.repeat(64))
     expect(body.interests.at(-1)).toBe('Extra 27')
 
-    const batched = (db.batch as Mock).mock.calls[0][0] as Array<{ __op: string, values?: Array<{ interest: string }> }>
-    expect(batched[1].values?.map(v => v.interest)).toEqual(body.interests)
+    const batched = at((db.batch as Mock).mock.calls, 0)[0] as Array<{ __op: string, values?: Array<{ interest: string }> }>
+    expect(at(batched, 1).values?.map(v => v.interest)).toEqual(body.interests)
   })
 
   it('rejects malformed interests bodies', async () => {

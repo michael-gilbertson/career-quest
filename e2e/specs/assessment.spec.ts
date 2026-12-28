@@ -83,7 +83,7 @@ test.describe('Adaptive Assessment Flow', () => {
       })
       expect(stale.status()).toBe(409)
       const [stillSkipped] = await dbUtils.sql`SELECT choice FROM assessment_responses WHERE session_id = ${start.sessionId} AND item_id = ${skippedId}`
-      expect(stillSkipped.choice).toBeNull()
+      expect(stillSkipped?.choice).toBeNull()
     })
   }
 

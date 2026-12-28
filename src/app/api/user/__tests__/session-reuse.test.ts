@@ -14,6 +14,7 @@ vi.mock('@/db', () => ({ db: { select: mocks.select } }))
 import { GET } from '../route'
 import { getOrCreateUserId } from '@/lib/auth/identity'
 import { GUEST_COOKIE, newGuestId, parseGuestCookie, signGuestCookie } from '@/lib/auth/guest'
+import { at } from '@/__tests__/at'
 
 const cookieStore = { get: vi.fn(), set: vi.fn() }
 const query = {
@@ -46,7 +47,7 @@ describe('GET /api/user auth session reuse', () => {
 
     expect(mocks.getSession).toHaveBeenCalledTimes(1)
     expect(mocks.cookies).not.toHaveBeenCalled()
-    expect(new PgDialect().sqlToQuery(query.where.mock.calls[0][0]).params).toEqual(['account-123'])
+    expect(new PgDialect().sqlToQuery(at(query.where.mock.calls, 0)[0]).params).toEqual(['account-123'])
     expect(await response.json()).toMatchObject({
       isGuest: false,
       email: 'member@example.com',
@@ -63,11 +64,11 @@ describe('GET /api/user auth session reuse', () => {
 
     expect(mocks.getSession).toHaveBeenCalledTimes(1)
     expect(cookieStore.set).toHaveBeenCalledTimes(1)
-    const [name, value] = cookieStore.set.mock.calls[0]
+    const [name, value] = at(cookieStore.set.mock.calls, 0)
     expect(name).toBe(GUEST_COOKIE)
     const guestId = parseGuestCookie(value)
     expect(guestId).toMatch(/^guest_/)
-    expect(new PgDialect().sqlToQuery(query.where.mock.calls[0][0]).params).toEqual([guestId])
+    expect(new PgDialect().sqlToQuery(at(query.where.mock.calls, 0)[0]).params).toEqual([guestId])
     expect(await response.json()).toEqual({
       isGuest: true, email: null, firstName: null, lastName: null, interests: [],
     })
@@ -82,7 +83,7 @@ describe('GET /api/user auth session reuse', () => {
 
     expect(mocks.getSession).toHaveBeenCalledTimes(1)
     expect(cookieStore.set).not.toHaveBeenCalled()
-    expect(new PgDialect().sqlToQuery(query.where.mock.calls[0][0]).params).toEqual([guestId])
+    expect(new PgDialect().sqlToQuery(at(query.where.mock.calls, 0)[0]).params).toEqual([guestId])
     expect(await response.json()).toEqual({
       isGuest: true, email: null, firstName: null, lastName: null, interests: [],
     })

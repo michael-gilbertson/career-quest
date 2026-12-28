@@ -8,6 +8,7 @@ vi.mock('@/db', () => ({
 
 import { captureErrorEvent, errorToEventFields } from '@/lib/error-events'
 import { db } from '@/db'
+import { at } from '@/__tests__/at'
 
 type Mock = ReturnType<typeof vi.fn>
 
@@ -72,7 +73,7 @@ describe('captureErrorEvent', () => {
       metadata: { ok: true },
     })
 
-    const insertChain = (db.insert as Mock).mock.results[0].value
+    const insertChain = at((db.insert as Mock).mock.results, 0).value
     const values = insertChain.values.mock.calls[0][0]
     expect(values.message).toHaveLength(2_000)
     expect(values.stack).toHaveLength(8_000)

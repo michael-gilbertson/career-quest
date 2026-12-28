@@ -65,6 +65,7 @@ See `.env.example` for the full list.
 pnpm dev           # dev server (Turbopack)
 pnpm build         # production build
 pnpm lint          # eslint
+pnpm typecheck     # tsc --noEmit
 pnpm test          # vitest (unit)
 pnpm test:e2e      # playwright (e2e)
 pnpm test:mutation # stryker (assessment replay and resume)

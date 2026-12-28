@@ -39,6 +39,7 @@ export async function createNewSession(
       inconsistency: false,
     })
     .returning({ id: assessmentSessions.id })
+  if (!row) throw new Error('Assessment session insert returned no row')
 
   await db.insert(assessmentResponses).values({
     sessionId: row.id,

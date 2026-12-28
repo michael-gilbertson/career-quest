@@ -91,15 +91,15 @@ function writeJsonAtomic(path: string, data: unknown) {
 }
 
 async function fetchCareer(onetId: string) {
-  const rows = await db.select({
+  const [row] = await db.select({
     title: onetOccupations.title,
     description: onetOccupations.description,
   })
     .from(onetOccupations)
     .where(eq(onetOccupations.code, onetId))
     .limit(1)
-  if (rows.length === 0) return null
-  return { title: rows[0].title, description: rows[0].description ?? '' }
+  if (!row) return null
+  return { title: row.title, description: row.description ?? '' }
 }
 
 async function listAllCodes(): Promise<string[]> {

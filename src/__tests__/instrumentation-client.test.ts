@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/instrumentation-client'
+import { at } from '@/__tests__/at'
 
 type SendBeaconMock = ReturnType<typeof vi.fn<(url: string, data?: BodyInit | null) => boolean>>
 
 async function beaconPayload(sendBeacon: SendBeaconMock) {
-  const call = sendBeacon.mock.calls[0]
+  const call = at(sendBeacon.mock.calls, 0)
   if (!call) throw new Error('Expected sendBeacon to be called')
   const blob = call[1]
   if (!(blob instanceof Blob)) throw new Error('Expected sendBeacon payload to be a Blob')
@@ -37,7 +38,7 @@ describe('instrumentation-client', () => {
     }))
 
     expect(sendBeacon).toHaveBeenCalledTimes(1)
-    expect(sendBeacon.mock.calls[0][0]).toBe('/api/error-events')
+    expect(at(sendBeacon.mock.calls, 0)[0]).toBe('/api/error-events')
     const payload = await beaconPayload(sendBeacon)
     expect(payload).toMatchObject({
       source: 'client',

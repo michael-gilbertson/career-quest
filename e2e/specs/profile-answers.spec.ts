@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test-base'
+import { at } from '@/__tests__/at'
 
 test.describe('/discover/profile/answers page', () => {
   test.beforeEach(async ({ dbUtils }) => {
@@ -16,11 +17,12 @@ test.describe('/discover/profile/answers page', () => {
     dbUtils,
   }) => {
     const userId = await dbUtils.getTestUserId()
-    const [{ id: sessionId }] = await dbUtils.sql`
+    const sessionRows = await dbUtils.sql`
       INSERT INTO assessment_sessions (user_id, engine_version, posterior, completed_at)
       VALUES (${userId}, 'test', '{}'::jsonb, NOW())
       RETURNING id
     ` as unknown as Array<{ id: string }>
+    const sessionId = at(sessionRows, 0).id
 
     await dbUtils.sql`
       INSERT INTO assessment_responses (session_id, item_id, position, responded_at, choice)
@@ -45,11 +47,12 @@ test.describe('/discover/profile/answers page', () => {
     dbUtils,
   }) => {
     const userId = await dbUtils.getTestUserId()
-    const [{ id: sessionId }] = await dbUtils.sql`
+    const sessionRows = await dbUtils.sql`
       INSERT INTO assessment_sessions (user_id, engine_version, posterior, completed_at)
       VALUES (${userId}, 'test', '{}'::jsonb, NOW())
       RETURNING id
     ` as unknown as Array<{ id: string }>
+    const sessionId = at(sessionRows, 0).id
 
     await dbUtils.sql`
       INSERT INTO assessment_responses (session_id, item_id, position, responded_at, choice)

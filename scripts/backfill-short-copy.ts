@@ -132,13 +132,9 @@ async function generateForRow(row: Row): Promise<{ shortTitle: string | null, sh
 
 async function runWithConcurrency<T, R>(items: T[], limit: number, worker: (item: T, index: number) => Promise<R>) {
   const results: R[] = new Array(items.length)
-  let cursor = 0
+  const queue = items.entries()
   async function next() {
-    while (true) {
-      const i = cursor++
-      if (i >= items.length) return
-      results[i] = await worker(items[i], i)
-    }
+    for (const [i, item] of queue) results[i] = await worker(item, i)
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => next()))
   return results

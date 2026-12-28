@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { detectInconsistency } from '../inconsistency'
 import { initialPosterior, updatePosterior } from '../posterior'
 import { Item, Option } from '../types'
+import { at } from '@/__tests__/at'
 
 function strongR(): Option {
   return {
@@ -44,8 +45,9 @@ describe('detectInconsistency', () => {
     const items = [rsItem('a'), rsItem('b'), rsItem('c'), rsItem('d'), rsItem('e')]
     const choices: (1 | 2)[] = [1, 1, 1, 2, 2] // 2 of 5 (40%) contradict
     const responses = items.map((it, i) => {
-      p = updatePosterior(p, it, choices[i])
-      return { item: it, choice: choices[i], position: i + 1 }
+      const choice = at(choices, i)
+      p = updatePosterior(p, it, choice)
+      return { item: it, choice, position: i + 1 }
     })
     expect(detectInconsistency(p, responses)).toBe(true)
   })
@@ -55,8 +57,9 @@ describe('detectInconsistency', () => {
     const items = [rsItem('a'), rsItem('b'), rsItem('c')]
     const choices: (1 | null)[] = [1, null, 1]
     const responses = items.map((it, i) => {
-      p = updatePosterior(p, it, choices[i])
-      return { item: it, choice: choices[i], position: i + 1 }
+      const choice = at(choices, i)
+      p = updatePosterior(p, it, choice)
+      return { item: it, choice, position: i + 1 }
     })
     expect(detectInconsistency(p, responses)).toBe(false)
   })

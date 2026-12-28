@@ -14,6 +14,7 @@ import {
   GUEST_COOKIE, GUEST_COOKIE_MAX_AGE,
   newGuestId, parseGuestCookie, signGuestCookie,
 } from '../guest'
+import { at } from '@/__tests__/at'
 
 type AuthSession = Awaited<ReturnType<typeof getSession>>
 
@@ -87,7 +88,7 @@ describe('getOrCreateUserId', () => {
     expect(mocks.getSession).not.toHaveBeenCalled()
     expect(cookieStore.set).toHaveBeenCalledTimes(1)
 
-    const [name, value, options] = cookieStore.set.mock.calls[0]
+    const [name, value, options] = at(cookieStore.set.mock.calls, 0)
     expect(name).toBe(GUEST_COOKIE)
     expect(parseGuestCookie(value)).toBe(identity.id)
     expect(options).toEqual({

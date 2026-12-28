@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { at } from '@/__tests__/at'
 
 describe('onetFetch', () => {
   const originalEnv = process.env.ONET_API_KEY
@@ -66,7 +67,7 @@ describe('onetFetch', () => {
         signal: expect.any(AbortSignal),
       }),
     )
-    const requestInit = fetchMock.mock.calls[0][1] as RequestInit
+    const requestInit = at(fetchMock.mock.calls, 0)[1] as RequestInit
     expect(requestInit.signal).not.toBe(callerController.signal)
     expect(addListener).toHaveBeenCalledWith('abort', expect.any(Function), { once: true })
     expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function))

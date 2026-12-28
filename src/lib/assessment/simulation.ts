@@ -24,7 +24,9 @@ export function makeSyntheticUser(opts: { topCode: string, seed: number, noise?:
   const others = RIASEC_SCALES.filter(s => !top.includes(s))
   const riasec = {} as Record<RiasecScale, number>
   top.forEach((s, i) => {
-    riasec[s] = TOP_THETA[i] + (r() - 0.5) * 0.1
+    const theta = TOP_THETA[i]
+    if (theta === undefined) throw new Error(`topCode is too long: ${opts.topCode}`)
+    riasec[s] = theta + (r() - 0.5) * 0.1
   })
   others.forEach((s) => {
     riasec[s] = LOW_THETA + (r() - 0.5) * 0.1

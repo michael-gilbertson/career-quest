@@ -28,6 +28,7 @@ import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
 import pThrottle from 'p-throttle'
+import { flagValue } from './flag-value'
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
 
@@ -49,7 +50,7 @@ function parseArgs(): Args {
   const argv = process.argv.slice(2)
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i]
-    if (f === '--model') a.model = argv[++i]
+    if (f === '--model') a.model = flagValue(argv, ++i)
     else if (f === '--rpm') {
       a.rpm = Number(argv[++i])
       if (!Number.isFinite(a.rpm) || a.rpm < 1) throw new Error(`bad --rpm`)
@@ -143,25 +144,27 @@ async function renderOne(cfg: KindCfg, onetId: string, prompt: string, model: st
   }
 }
 
+type ManifestEntry = { imagePrompt: string, imageModel: string }
+
 async function processKind(cfg: KindCfg, args: Args): Promise<{ ok: number, failed: number, skipped: number, failures: string[] }> {
-  const manifest = JSON.parse(readFileSync(cfg.manifestPath, 'utf8')) as Record<string, { imagePrompt: string, imageModel: string }>
-  const keys = Object.keys(manifest)
-  let targets = args.force ? keys : keys.filter(k => manifest[k].imageModel !== args.model)
-  const skipped = keys.length - targets.length
+  const manifest = JSON.parse(readFileSync(cfg.manifestPath, 'utf8')) as Record<string, ManifestEntry>
+  const entries = Object.entries(manifest)
+  let targets = args.force ? entries : entries.filter(([, entry]) => entry.imageModel !== args.model)
+  const skipped = entries.length - targets.length
   if (typeof args.limit === 'number') targets = targets.slice(0, args.limit)
 
-  console.log(`[${cfg.kind}] ${keys.length} total | ${targets.length} to render | ${skipped} already at ${args.model}${args.dryRun ? ' (dry-run)' : ''}`)
+  console.log(`[${cfg.kind}] ${entries.length} total | ${targets.length} to render | ${skipped} already at ${args.model}${args.dryRun ? ' (dry-run)' : ''}`)
   if (args.dryRun || targets.length === 0) return { ok: 0, failed: 0, skipped, failures: [] }
 
   // Synchronous commit: no await between mutate and atomic write, so the
   // single-threaded event loop can't interleave concurrent commits.
-  function commit(onetId: string) {
-    manifest[onetId].imageModel = args.model
+  function commit(entry: ManifestEntry) {
+    entry.imageModel = args.model
     writeJsonAtomic(cfg.manifestPath, manifest)
   }
 
   const throttle = pThrottle({ limit: args.rpm, interval: 60_000 })
-  const run = throttle((onetId: string) => renderOne(cfg, onetId, manifest[onetId].imagePrompt, args.model, args.quality))
+  const run = throttle((onetId: string, imagePrompt: string) => renderOne(cfg, onetId, imagePrompt, args.model, args.quality))
 
   const total = targets.length
   let done = 0
@@ -169,12 +172,12 @@ async function processKind(cfg: KindCfg, args: Args): Promise<{ ok: number, fail
   let failed = 0
   const failures: string[] = []
 
-  await Promise.allSettled(targets.map(onetId =>
-    run(onetId)
+  await Promise.allSettled(targets.map(([onetId, entry]) =>
+    run(onetId, entry.imagePrompt)
       .then(() => {
         done++
         ok++
-        commit(onetId)
+        commit(entry)
         console.log(`[${cfg.kind} ${done}/${total}] ${onetId} ✓`)
       })
       .catch((err) => {

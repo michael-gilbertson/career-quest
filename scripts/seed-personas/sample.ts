@@ -51,7 +51,9 @@ function weightedPick<K extends string>(weights: Record<K, number>, rng: Rng): K
     r -= w
     if (r <= 0) return k
   }
-  return entries[entries.length - 1][0]
+  const last = entries.at(-1)
+  if (!last) throw new Error('Nothing to pick from')
+  return last[0]
 }
 
 function ageFromBand(band: AgeBand, rng: Rng): number {

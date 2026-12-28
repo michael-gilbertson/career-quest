@@ -26,6 +26,7 @@ import { resolve, dirname } from 'node:path'
 import { spawn } from 'node:child_process'
 import pThrottle from 'p-throttle'
 import { items } from '../src/app/_data/items'
+import { flagValue } from './flag-value'
 
 // Locked prefix — copied verbatim from scripts/generate-item-images.ts so the
 // re-render uses the exact same prompt construction as the original art.
@@ -49,13 +50,14 @@ function parseArgs(): Args {
   const argv = process.argv.slice(2)
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i]
-    if (f === '--model') a.model = argv[++i]
+    if (f === '--model') a.model = flagValue(argv, ++i)
     else if (f === '--rpm') {
       a.rpm = Number(argv[++i])
       if (!Number.isFinite(a.rpm) || a.rpm < 1) throw new Error('bad --rpm')
     }
     else if (f === '--limit') a.limit = Number(argv[++i])
-    else if (f === '--ids') a.ids = argv[++i].split(',').map(s => s.trim())
+    else if (f === '--ids') a.ids = flagValue(argv, ++i).split(',')
+      .map(s => s.trim())
       .filter(Boolean)
     else if (f === '--force') a.force = true
     else if (f === '--dry-run') a.dryRun = true

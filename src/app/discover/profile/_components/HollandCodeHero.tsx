@@ -5,7 +5,7 @@ import { ConfidenceDots } from './ConfidenceLevelHint'
 
 function formatDescription(d: string | undefined): string {
   if (!d) return ''
-  const capped = d[0].toUpperCase() + d.slice(1)
+  const capped = d.charAt(0).toUpperCase() + d.slice(1)
   return capped.endsWith('.') ? capped : `${capped}.`
 }
 

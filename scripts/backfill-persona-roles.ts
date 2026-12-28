@@ -21,6 +21,7 @@ import { z } from 'zod'
 import { db } from '../src/db'
 import { onetOccupations } from '../src/db/schema'
 import type { Persona, PersonaManifest } from '../src/lib/personas/types'
+import { flagValue } from './flag-value'
 
 const MODEL_ID = 'gpt-4o-mini'
 const CONCURRENCY = 5
@@ -42,12 +43,13 @@ function parseArgs(argv: string[]) {
   let limit: number | null = null
   let force = false
   let onet: string | null = null
-  for (let i = 0; i < argv.slice(2).length; i++) {
-    const a = argv.slice(2)[i]
-    const m = /^--limit=(\d+)$/.exec(a)
+  const args = argv.slice(2)
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    const m = /^--limit=(\d+)$/.exec(a ?? '')
     if (m) limit = Number(m[1])
     else if (a === '--force') force = true
-    else if (a === '--onet') onet = argv.slice(2)[++i]
+    else if (a === '--onet') onet = flagValue(args, ++i)
   }
   return { limit, force, onet }
 }
@@ -114,13 +116,9 @@ async function generateRole(args: {
 }
 
 async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T, index: number) => Promise<void>) {
-  let cursor = 0
+  const queue = items.entries()
   async function next() {
-    while (true) {
-      const i = cursor++
-      if (i >= items.length) return
-      await worker(items[i], i)
-    }
+    for (const [i, item] of queue) await worker(item, i)
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => next()))
 }
