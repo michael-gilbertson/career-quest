@@ -26,6 +26,16 @@ describe('isGradeBand', () => {
   })
 })
 
+describe('isGradeBand', () => {
+  it.each(['middle', 'early-hs', 'late-hs', 'college'])('accepts %s', (band) => {
+    expect(isGradeBand(band)).toBe(true)
+  })
+
+  it.each(['', 'kindergarten', null, undefined, 1])('rejects %s', (value) => {
+    expect(isGradeBand(value)).toBe(false)
+  })
+})
+
 describe('rebuildSessionFromLog', () => {
   it('returns a fresh session and null lastAdvance for an empty log', () => {
     const { session, lastAdvance } = rebuildSessionFromLog({

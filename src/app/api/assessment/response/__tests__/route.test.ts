@@ -63,6 +63,59 @@ describe('POST /api/assessment/response', () => {
     expect(res.status).toBe(400)
   })
 
+  it('replays the stored result when the session already completed', async () => {
+    ;(getOrCreateUserId as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'u1', isGuest: false })
+    const sessionSelectChain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{
+        id: 's',
+        userId: 'u1',
+        gradeBand: null,
+        completedAt: new Date('2026-10-03T00:00:00Z'),
+        abandonedAt: null,
+        result: { hollandCode: 'SA' },
+      }]),
+    }
+    ;(db.select as ReturnType<typeof vi.fn>).mockReturnValue(sessionSelectChain)
+
+    const res = await POST(new Request('http://x/api/assessment/response', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId: 's', itemId: 'i', choice: 1 }),
+    }))
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ kind: 'stop', result: { hollandCode: 'SA' } })
+    expect(db.select).toHaveBeenCalledTimes(1)
+    expect(db.update).not.toHaveBeenCalled()
+    expect(db.insert).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 when the session was abandoned', async () => {
+    ;(getOrCreateUserId as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'u1', isGuest: false })
+    const sessionSelectChain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{
+        id: 's',
+        userId: 'u1',
+        gradeBand: null,
+        completedAt: null,
+        abandonedAt: new Date('2026-10-03T00:00:00Z'),
+        result: null,
+      }]),
+    }
+    ;(db.select as ReturnType<typeof vi.fn>).mockReturnValue(sessionSelectChain)
+
+    const res = await POST(new Request('http://x/api/assessment/response', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId: 's', itemId: 'i', choice: 1 }),
+    }))
+
+    expect(res.status).toBe(404)
+    expect(db.update).not.toHaveBeenCalled()
+  })
+
   it('rejects stale submissions for items that already have a submitted response before mutating rows', async () => {
     ;(getOrCreateUserId as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'u1', isGuest: false })
     const sessionSelectChain = {
