@@ -75,6 +75,7 @@
     "drizzle-kit": "~0.30.6",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
+    "fast-check": "^5.0.1",
     "happy-dom": "^15.11.7",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
