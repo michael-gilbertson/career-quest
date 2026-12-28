@@ -12,6 +12,7 @@ const eslintConfig = [
       '**/.next/**',
       '.claude/**',
       '.worktrees/**',
+      '.stryker-tmp/**',
       'next-env.d.ts',
     ],
   },

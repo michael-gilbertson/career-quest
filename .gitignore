@@ -93,3 +93,7 @@ public/careers/scenes/*.png
 /.sdlc/reports/
 /.sdlc/verify/
 /.sdlc/runs/
+
+# stryker mutation testing
+/reports/mutation/
+/.stryker-tmp/

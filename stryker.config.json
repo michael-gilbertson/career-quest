@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "pnpm",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "testRunner": "vitest",
+  "vitest": { "configFile": "vitest.stryker.config.ts" },
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "src/lib/assessment/serverSession.ts",
+    "src/lib/assessment/engine.ts",
+    "src/app/api/assessment/response/route.ts",
+    "src/app/api/assessment/session/route.ts"
+  ],
+  "ignorePatterns": ["public", "archive", "docs", "data", "e2e", ".next"],
+  "reporters": ["clear-text", "progress", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "concurrency": 4,
+  "tempDirName": ".stryker-tmp"
+}
