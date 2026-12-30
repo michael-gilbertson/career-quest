@@ -22,7 +22,7 @@ const openai = createOpenAI({
 
 const MAX_INTEREST_LENGTH = 64
 const MAX_INTERESTS = 30
-const MODEL_ID = 'gpt-4o'
+const MODEL_ID = 'gpt-6-luna'
 
 /**
  * Sanitize free-text interests before interpolating them into the OpenAI prompt.
@@ -60,7 +60,7 @@ export async function generateCareerRecommendationsAction(): Promise<
   try {
     const { id: userId } = await getOrCreateUserId()
 
-    // Durable rate limit on a paid gpt-4o call: at most one generation per
+    // Durable rate limit on a paid model call: at most one generation per
     // minute per user, enforced from recommendation_runs (indexed on
     // user_id + created_at), so it survives serverless instance recycling.
     const [lastRun] = await db.select({ createdAt: recommendationRuns.createdAt })
@@ -96,13 +96,17 @@ Selected Interests:
 ${cleanInterests.join(', ')}
 
 Suggest 10 career paths that match the profile above. For each, return:
-- title, description, onetId (valid O*NET-SOC code like 15-1252.00), whyItMatches.
-title and description can be short; salary, job outlook, and interest codes are filled from national O*NET data automatically when the code is in our catalog.
-Respond as a JSON array.
+- title, description, onetId (valid O*NET-SOC code like 15-1252.00), whyItMatches, jobGrowth, salaryRange.
+Title and description can be short; salary, job outlook, and interest codes are filled from national O*NET data automatically when the code is in our catalog. Use "—" for unknown jobGrowth or salaryRange.
+Respond with a JSON object containing the careers array.
     `.trim()
 
     const result = await generateObject({
-      model: openai.chat(MODEL_ID),
+      // AI SDK v4 does not recognize Luna as supporting structured output by
+      // default. Explicitly use the Chat Completions JSON Schema contract.
+      model: openai.chat(MODEL_ID, { structuredOutputs: true }),
+      mode: 'json',
+      providerOptions: { openai: { reasoningEffort: 'none' } },
       system: `You are a career counselor. Use the Holland code, confidence bands, work values, and work context to recommend careers that fit. Hedge explicitly when any scale is low confidence. For onetId you MUST use a real O*NET-SOC occupation code in the form ##-####.## (e.g. 15-1252.00, 29-1141.00). Do not invent codes.`,
       prompt,
       schema: CareersResponseSchema,
