@@ -102,7 +102,7 @@ describe('generateCareerRecommendationsAction', () => {
       sessionId: 'session-1',
       interestsSnapshot: expectedCleanInterests,
       prompt: expect.stringContaining(`Selected Interests:\n${expectedCleanInterests.join(', ')}`),
-      model: 'gpt-4o',
+      model: 'gpt-6-luna',
       engineVersion: 'test-engine',
     }))
     expect(generateObject).toHaveBeenCalledWith(expect.objectContaining({
