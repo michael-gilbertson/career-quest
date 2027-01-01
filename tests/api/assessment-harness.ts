@@ -41,6 +41,7 @@ export function setupSession(gradeBand: GradeBand | null = null) {
   let beforeNextInsert: (() => Promise<void>) | null = null
   let afterRecord: (() => Promise<void>) | null = null
   let abandonBeforeCompletion = false
+  const completions: Date[] = []
   const shownWhere = vi.fn()
   const responseUpdateWhere = vi.fn()
   const sessionUpdateWhere = vi.fn()
@@ -71,13 +72,18 @@ export function setupSession(gradeBand: GradeBand | null = null) {
   }) as never)
   vi.mocked(db.update).mockImplementation((table: unknown) => ({
     set: (values: object) => ({
-      where: (predicate: unknown) => {
+      where: (predicate: SQL) => {
         if (table === assessmentSessions) {
           sessionUpdateWhere(predicate)
           if ('completedAt' in values && abandonBeforeCompletion) {
             session.abandonedAt = new Date()
             return { returning: async () => [] }
           }
+          if ((session.completedAt && requiresNull(predicate, 'completed_at'))
+            || (session.abandonedAt && requiresNull(predicate, 'abandoned_at'))) {
+            return Object.assign(Promise.resolve(), { returning: async () => [] })
+          }
+          if ('completedAt' in values) completions.push(values.completedAt as Date)
           Object.assign(session, values)
           return Object.assign(Promise.resolve(), { returning: async () => [{ id: session.id }] })
         }
@@ -120,7 +126,7 @@ export function setupSession(gradeBand: GradeBand | null = null) {
       body: JSON.stringify({ sessionId: session.id, itemId, choice, responseMs: 1234 }),
     }))
   }
-  return { session, first, rows, submit, shownWhere, responseUpdateWhere, sessionUpdateWhere,
+  return { session, first, rows, completions, submit, shownWhere, responseUpdateWhere, sessionUpdateWhere,
     abandonBeforeCompletion: () => {
       abandonBeforeCompletion = true
     },

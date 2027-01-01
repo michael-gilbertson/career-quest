@@ -2,11 +2,16 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/db'
+import { claimRecommendationRun } from '@/lib/career/recommendation-run'
 import { getOccupationsByCodes } from '@/lib/onet/occupations'
 
 // The real AI SDK and app entry points are exercised; only their external
 // effects are replaced. No credentials, network, or database are needed.
-vi.mock('@/db', () => ({ db: { select: vi.fn(), insert: vi.fn() } }))
+vi.mock('@/db', () => ({ db: { select: vi.fn(), insert: vi.fn(), update: vi.fn(), batch: vi.fn() } }))
+vi.mock('@/lib/career/recommendation-run', () => ({
+  claimRecommendationRun: vi.fn(async () => 'run-1'),
+  releaseRecommendationRun: vi.fn(),
+}))
 vi.mock('@/lib/auth/identity', () => ({
   getOrCreateUserId: vi.fn(async () => ({ id: 'contract-user', isGuest: false })),
 }))
@@ -78,13 +83,12 @@ describe('Career Quest OpenAI HTTP contracts', () => {
       usage,
     }))
     ;(db.select as Mock)
-      .mockReturnValueOnce(selectWithLimit([]))
       .mockReturnValueOnce(selectWithLimit([{ id: 'session-1', result: { code: 'ISA' } }]))
       .mockReturnValueOnce({ from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), orderBy: vi.fn().mockResolvedValue([{ interest: 'Robotics' }]) })
     ;(getOccupationsByCodes as Mock).mockResolvedValue(new Map([[career.onetId, occupation]]))
-    const runValues = vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([{ id: 'run-1' }]) })
-    const recommendationValues = vi.fn().mockResolvedValue(undefined)
-    ;(db.insert as Mock).mockReturnValueOnce({ values: runValues }).mockReturnValueOnce({ values: recommendationValues })
+    ;(db.update as Mock).mockReturnValue({ set: vi.fn().mockReturnThis(), where: vi.fn() })
+    const recommendationValues = vi.fn()
+    ;(db.insert as Mock).mockReturnValueOnce({ values: recommendationValues })
 
     const { generateCareerRecommendationsAction } = await import('@/app/discover/matches/actions')
     const result = await generateCareerRecommendationsAction()
@@ -99,7 +103,7 @@ describe('Career Quest OpenAI HTTP contracts', () => {
     expect(Object.values(item.properties).every(property => !Object.hasOwn(property as object, 'default'))).toBe(true)
     expect(result).toMatchObject({ success: true, careers: [{ onetId: career.onetId, slug: occupation.slug, salaryRange: '$100,000/yr', jobGrowth: 'Bright' }] })
     expect(getOccupationsByCodes).toHaveBeenCalledWith([career.onetId])
-    expect(runValues).toHaveBeenCalledWith(expect.objectContaining({ model, sessionId: 'session-1' }))
+    expect(claimRecommendationRun).toHaveBeenCalledWith(expect.objectContaining({ model, sessionId: 'session-1' }))
     expect(recommendationValues).toHaveBeenCalledWith([expect.objectContaining({ runId: 'run-1', onetId: career.onetId })])
   })
 

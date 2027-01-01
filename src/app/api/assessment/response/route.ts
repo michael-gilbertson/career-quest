@@ -110,7 +110,11 @@ export async function POST(request: Request) {
         result,
         inconsistency: result.meta.inconsistencyFlag,
       })
-        .where(eq(assessmentSessions.id, body.sessionId))
+        // A concurrent resume may have completed the session already.
+        .where(and(
+          eq(assessmentSessions.id, body.sessionId),
+          isNull(assessmentSessions.completedAt),
+        ))
       return NextResponse.json({ kind: 'stop', reason: lastAdvance.reason, result })
     }
 

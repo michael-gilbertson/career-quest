@@ -99,4 +99,26 @@ describe('getOrCreateUserId', () => {
       maxAge: GUEST_COOKIE_MAX_AGE,
     })
   })
+  it('marks the guest cookie secure in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    cookieStore.get.mockReturnValue(undefined)
+
+    await getOrCreateUserId(null)
+
+    expect(cookieStore.set).toHaveBeenCalledWith(
+      GUEST_COOKIE, expect.any(String), expect.objectContaining({ secure: true }),
+    )
+  })
+
+  it('replaces a guest cookie that has an invalid signature', async () => {
+    const forgedId = newGuestId()
+    cookieStore.get.mockReturnValue({ value: `${forgedId}.bad-signature` })
+
+    const identity = await getOrCreateUserId(null)
+
+    expect(identity).toEqual({ id: expect.stringMatching(/^guest_/), isGuest: true })
+    expect(identity.id).not.toBe(forgedId)
+    expect(cookieStore.set).toHaveBeenCalledTimes(1)
+    expect(parseGuestCookie(at(cookieStore.set.mock.calls, 0)[1])).toBe(identity.id)
+  })
 })

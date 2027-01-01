@@ -98,11 +98,20 @@ export async function GET() {
       })
         .where(and(
           eq(assessmentSessions.id, active.sessionId),
+          isNull(assessmentSessions.completedAt),
           isNull(assessmentSessions.abandonedAt),
         ))
         .returning({ id: assessmentSessions.id })
       if (completed.length === 0) {
-        return NextResponse.json({ active: null })
+        // Another request finished or abandoned the session first. If it
+        // finished, this one still reports the stop so the client shows results.
+        const [current] = await db.select({ completedAt: assessmentSessions.completedAt })
+          .from(assessmentSessions)
+          .where(eq(assessmentSessions.id, active.sessionId))
+          .limit(1)
+        if (!current?.completedAt) {
+          return NextResponse.json({ active: null })
+        }
       }
       return NextResponse.json({
         active: {

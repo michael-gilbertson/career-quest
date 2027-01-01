@@ -9,6 +9,7 @@ import {
   assessmentSessions, careerRecommendations,
   recommendationRuns, userInterests,
 } from '@/db/schema'
+import { claimRecommendationRun, releaseRecommendationRun } from '@/lib/career/recommendation-run'
 import { mergeCareerWithOnet } from '@/lib/career/recommendation-onet'
 import { hasScene } from '@/lib/scenes'
 import { getOccupationsByCodes } from '@/lib/onet/occupations'
@@ -53,24 +54,37 @@ function sanitizeInterestsForPrompt(rawInterests: string[]): string[] {
     .filter(interest => interest.length > 0)
 }
 
+async function generateCareers(prompt: string): Promise<CareerRecommendation[]> {
+  const result = await generateObject({
+    // AI SDK v4 does not recognize Luna as supporting structured output by
+    // default. Explicitly use the Chat Completions JSON Schema contract.
+    model: openai.chat(MODEL_ID, { structuredOutputs: true }),
+    mode: 'json',
+    providerOptions: { openai: { reasoningEffort: 'none' } },
+    system: `You are a career counselor. Use the Holland code, confidence bands, work values, and work context to recommend careers that fit. Hedge explicitly when any scale is low confidence. For onetId you MUST use a real O*NET-SOC occupation code in the form ##-####.## (e.g. 15-1252.00, 29-1141.00). Do not invent codes.`,
+    prompt,
+    schema: CareersResponseSchema,
+  })
+
+  if (!result) {
+    throw new Error('No response from OpenAI')
+  }
+
+  // Enrich from local O*NET mirror: slugs, titles, pay, outlook, Holland codes.
+  const codes = result.object.careers.map(c => c.onetId)
+  const onetByCode = await getOccupationsByCodes(codes)
+  return result.object.careers.map((c) => {
+    const merged = mergeCareerWithOnet(c, onetByCode.get(c.onetId))
+    return { ...merged, hasScene: hasScene(merged.onetId) }
+  })
+}
+
 export async function generateCareerRecommendationsAction(): Promise<
   { success: boolean, careers?: CareerRecommendation[], error?: string }
 > {
   const startedAt = Date.now()
   try {
     const { id: userId } = await getOrCreateUserId()
-
-    // Durable rate limit on a paid model call: at most one generation per
-    // minute per user, enforced from recommendation_runs (indexed on
-    // user_id + created_at), so it survives serverless instance recycling.
-    const [lastRun] = await db.select({ createdAt: recommendationRuns.createdAt })
-      .from(recommendationRuns)
-      .where(eq(recommendationRuns.userId, userId))
-      .orderBy(desc(recommendationRuns.createdAt))
-      .limit(1)
-    if (lastRun?.createdAt && Date.now() - lastRun.createdAt.getTime() < 60_000) {
-      return { success: false, error: 'Recommendations were just generated — try again in a minute' }
-    }
 
     const [latest] = await db.select().from(assessmentSessions)
       .where(and(
@@ -101,77 +115,59 @@ Title and description can be short; salary, job outlook, and interest codes are 
 Respond with a JSON object containing the careers array.
     `.trim()
 
-    const result = await generateObject({
-      // AI SDK v4 does not recognize Luna as supporting structured output by
-      // default. Explicitly use the Chat Completions JSON Schema contract.
-      model: openai.chat(MODEL_ID, { structuredOutputs: true }),
-      mode: 'json',
-      providerOptions: { openai: { reasoningEffort: 'none' } },
-      system: `You are a career counselor. Use the Holland code, confidence bands, work values, and work context to recommend careers that fit. Hedge explicitly when any scale is low confidence. For onetId you MUST use a real O*NET-SOC occupation code in the form ##-####.## (e.g. 15-1252.00, 29-1141.00). Do not invent codes.`,
-      prompt,
-      schema: CareersResponseSchema,
-    })
-
-    if (!result) {
-      throw new Error('No response from OpenAI')
-    }
-
-    // Enrich from local O*NET mirror: slugs, titles, pay, outlook, Holland codes.
-    const codes = result.object.careers.map(c => c.onetId)
-    const onetByCode = await getOccupationsByCodes(codes)
-    const mergedCareers: CareerRecommendation[] = result.object.careers.map((c) => {
-      const merged = mergeCareerWithOnet(c, onetByCode.get(c.onetId))
-      return { ...merged, hasScene: hasScene(merged.onetId) }
-    })
-
-    // NOTE: these two inserts are NOT wrapped in a transaction. The Neon HTTP
-    // driver (`@neondatabase/serverless`) supports only a batch-style transaction
-    // API, which does not let us read `run.id` from the first insert before
-    // issuing the second. A failed second insert therefore leaves an orphan
-    // `recommendation_runs` row; `careers/page.tsx` handles that by matching
-    // the latest run that has recommendations. When we move to a node-postgres
-    // or pooled driver this can become a proper `db.transaction(...)`.
-    const [run] = await db.insert(recommendationRuns).values({
+    // Durable rate limit on a paid model call: at most one generation per
+    // minute per user. Claimed before the call, so simultaneous requests can't
+    // both pay for one, and stored, so it survives serverless instance recycling.
+    const runId = await claimRecommendationRun({
       userId,
       sessionId: latest.id,
       interestsSnapshot: cleanInterests,
       prompt,
       model: MODEL_ID,
       engineVersion: ENGINE_VERSION,
-      durationMs: Date.now() - startedAt,
     })
-      .returning({ id: recommendationRuns.id })
-    if (!run) throw new Error('Recommendation run insert returned no row')
-
-    await db.insert(careerRecommendations).values(
-      mergedCareers.map((c, i) => ({
-        runId: run.id,
-        userId,
-        rank: i + 1,
-        onetId: c.onetId,
-        slug: c.slug ?? null,
-        title: c.title,
-        description: c.description,
-        whyItMatches: c.whyItMatches,
-        jobGrowth: c.jobGrowth,
-        salaryRange: c.salaryRange,
-      })),
-    )
-
-    return {
-      success: true,
-      careers: mergedCareers,
+    if (!runId) {
+      return { success: false, error: 'Recommendations were just generated — try again in a minute' }
     }
+
+    let careers: CareerRecommendation[]
+    try {
+      careers = await generateCareers(prompt)
+    }
+    catch (error) {
+      await releaseRecommendationRun(runId)
+        .catch(releaseError => console.error('Error releasing recommendation run:', releaseError))
+      throw error
+    }
+
+    // If this write fails the run is kept without recommendations, and still
+    // counts towards the limit because its model call was paid for. page.tsx
+    // reads the latest run that has recommendations.
+    await db.batch([
+      db.update(recommendationRuns).set({ durationMs: Date.now() - startedAt })
+        .where(eq(recommendationRuns.id, runId)),
+      db.insert(careerRecommendations).values(
+        careers.map((c, i) => ({
+          runId,
+          userId,
+          rank: i + 1,
+          onetId: c.onetId,
+          slug: c.slug ?? null,
+          title: c.title,
+          description: c.description,
+          whyItMatches: c.whyItMatches,
+          jobGrowth: c.jobGrowth,
+          salaryRange: c.salaryRange,
+        })),
+      ),
+    ])
+
+    return { success: true, careers }
   }
   catch (error) {
     console.error('Error generating career recommendations:', error)
-    // Note: we intentionally do NOT write a "failed run" row here.
-    // `recommendation_runs.session_id` is NOT NULL and FKs to
-    // `assessment_sessions.id`; any sentinel / placeholder UUID would fail
-    // the FK constraint, and if the failure happened before we located a
-    // session there is no valid id to attach. Telemetry for failed prompt
-    // assembly lives in logs until a nullable-session or separate
-    // failure-log table exists.
+    // Telemetry for failed generations lives in these logs: a failed run's row
+    // is deleted so the user can retry, and a failure before the claim has none.
     return { success: false, error: 'Failed to generate career recommendations' }
   }
 }
