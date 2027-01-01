@@ -69,6 +69,6 @@ export function buildReassignStatements(db: typeof Db, fromId: string, toId: str
  */
 export async function reassignGuestData(db: typeof Db, fromId: string, toId: string): Promise<void> {
   const statements = buildReassignStatements(db, fromId, toId)
-  // db.batch requires a non-empty tuple; the builder always returns 8 statements.
+  // db.batch requires a non-empty tuple; the builder always returns 9 statements.
   await db.batch(statements as unknown as [typeof statements[number], ...typeof statements[number][]])
 }

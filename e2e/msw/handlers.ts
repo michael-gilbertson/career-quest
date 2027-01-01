@@ -5,6 +5,9 @@ import { mockCareers } from '../fixtures/career-recommendations'
  * MSW handler that intercepts POST requests to the OpenAI chat completions API.
  * Returns a response shaped like what the Vercel AI SDK's generateObject() expects:
  * a JSON object wrapped in the OpenAI chat completion format.
+ *
+ * Nothing starts an MSW server with these yet: E2E runs use a fake OpenAI key,
+ * and the specs that need a mocked generation are skipped (docs/roadmap.md).
  */
 export const handlers = [
   http.post('https://api.openai.com/v1/chat/completions', async ({ request }) => {

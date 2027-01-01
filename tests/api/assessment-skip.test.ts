@@ -165,6 +165,7 @@ describe('assessment skip persistence and replay', () => {
       expect(await (await GET()).json()).toEqual({ active: null })
       expect(state.sessionUpdateWhere).toHaveBeenLastCalledWith(and(
         eq(assessmentSessions.id, state.session.id),
+        isNull(assessmentSessions.completedAt),
         isNull(assessmentSessions.abandonedAt),
       ))
       expect(state.session.abandonedAt).toEqual(expect.any(Date))
@@ -181,4 +182,38 @@ describe('assessment skip persistence and replay', () => {
     expect(await currentResult.json()).toMatchObject({ result: { meta: { itemsAnswered: 0, itemsSkipped: 30 } } })
     expect(await (await GET()).json()).toEqual({ active: null })
   })
+  it('completes a session once when two resumes race, and tells both it stopped', async () => {
+    const state = setupSession()
+    await skipToLastItem(state)
+    at(state.rows, 29).respondedAt = new Date()
+
+    const bodies = await Promise.all([GET(), GET()].map(async response => (await response).json()))
+
+    expect(state.completions).toHaveLength(1)
+    expect(state.session.completedAt).toBe(at(state.completions, 0))
+    for (const body of bodies) expect(body).toMatchObject({ active: { item: null, stopped: true } })
+  })
+
+  it('keeps the first completion when a resume finishes the session during the last response', async () => {
+    const state = setupSession()
+    const lastItemId = await skipToLastItem(state)
+    state.afterRecord(async () => {
+      await GET()
+    })
+
+    const response = await state.submit(lastItemId, null)
+
+    expect(await response.json()).toMatchObject({ kind: 'stop', result: { meta: { itemsSkipped: 30 } } })
+    expect(state.completions).toHaveLength(1)
+    expect(state.session.completedAt).toBe(at(state.completions, 0))
+  })
 })
+
+// Submits 29 skips, leaving the 30th and last item outstanding.
+async function skipToLastItem(state: ReturnType<typeof setupSession>): Promise<string> {
+  let itemId = state.first.id
+  for (let position = 1; position < 30; position++) {
+    itemId = (await (await state.submit(itemId, null)).json()).item.id
+  }
+  return itemId
+}

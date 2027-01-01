@@ -58,7 +58,6 @@ export default defineConfig({
       // fetch falls back to the local mirror — which is exactly what these
       // tests assert on. A fake value is fine for E2E.
       ONET_API_KEY: process.env.ONET_API_KEY ?? 'fake-e2e:fake-e2e',
-      TEST_MSW: 'true',
     },
   },
 })

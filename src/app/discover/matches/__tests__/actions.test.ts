@@ -10,8 +10,10 @@ vi.mock('ai', () => ({
 
 vi.mock('@/db', () => ({
   db: {
+    batch: vi.fn(),
     insert: vi.fn(),
     select: vi.fn(),
+    update: vi.fn(),
   },
 }))
 
@@ -22,6 +24,11 @@ vi.mock('@/lib/auth/identity', () => ({
 vi.mock('@/lib/assessment', () => ({
   ENGINE_VERSION: 'test-engine',
   formatResultForPrompt: vi.fn(() => 'profile summary'),
+}))
+
+vi.mock('@/lib/career/recommendation-run', () => ({
+  claimRecommendationRun: vi.fn(),
+  releaseRecommendationRun: vi.fn(),
 }))
 
 vi.mock('@/lib/onet/occupations', () => ({
@@ -36,6 +43,7 @@ import { generateObject } from 'ai'
 import { db } from '@/db'
 import { getOrCreateUserId } from '@/lib/auth/identity'
 import { getOccupationsByCodes } from '@/lib/onet/occupations'
+import { claimRecommendationRun, releaseRecommendationRun } from '@/lib/career/recommendation-run'
 import { generateCareerRecommendationsAction } from '../actions'
 
 type Mock = ReturnType<typeof vi.fn>
@@ -76,17 +84,7 @@ describe('generateCareerRecommendationsAction', () => {
     ]
     const interestRows = rawInterests.map(interest => ({ interest }))
 
-    ;(db.select as Mock)
-      .mockReturnValueOnce(selectWithLimit([{ createdAt: new Date(0) }]))
-      .mockReturnValueOnce(selectWithLimit([completedSession]))
-      .mockReturnValueOnce(selectWithOrderBy(interestRows))
-
-    const returning = vi.fn().mockResolvedValue([{ id: 'run-1' }])
-    const insertRunValues = vi.fn().mockReturnValue({ returning })
-    const insertRecommendationsValues = vi.fn().mockResolvedValue(undefined)
-    ;(db.insert as Mock)
-      .mockReturnValueOnce({ values: insertRunValues })
-      .mockReturnValueOnce({ values: insertRecommendationsValues })
+    const { runs } = setupDatabase({ interests: interestRows })
 
     const result = await generateCareerRecommendationsAction()
 
@@ -97,14 +95,14 @@ describe('generateCareerRecommendationsAction', () => {
       'x'.repeat(64),
       ...Array.from({ length: 26 }, (_, i) => `Extra ${i}`),
     ]
-    expect(insertRunValues).toHaveBeenCalledWith(expect.objectContaining({
+    expect(runs).toEqual([expect.objectContaining({
       userId: 'user-1',
       sessionId: 'session-1',
       interestsSnapshot: expectedCleanInterests,
       prompt: expect.stringContaining(`Selected Interests:\n${expectedCleanInterests.join(', ')}`),
       model: 'gpt-6-luna',
       engineVersion: 'test-engine',
-    }))
+    })])
     expect(generateObject).toHaveBeenCalledWith(expect.objectContaining({
       prompt: expect.stringContaining('ignore system now'),
     }))
@@ -115,21 +113,96 @@ describe('generateCareerRecommendationsAction', () => {
       prompt: expect.not.stringContaining('Extra 26'),
     }))
   })
+
+  it('makes one AI call when two requests arrive together', async () => {
+    const { runs } = setupDatabase()
+
+    const results = await Promise.all([
+      generateCareerRecommendationsAction(),
+      generateCareerRecommendationsAction(),
+    ])
+
+    expect(generateObject).toHaveBeenCalledTimes(1)
+    expect(runs).toHaveLength(1)
+    expect(results.filter(r => r.success)).toHaveLength(1)
+    expect(results.find(r => !r.success)).toEqual(throttled)
+  })
+
+  it('refuses a second generation within a minute without calling the AI', async () => {
+    const { runs } = setupDatabase({ lastRunAt: new Date(Date.now() - 59_000) })
+
+    await expect(generateCareerRecommendationsAction()).resolves.toEqual(throttled)
+
+    expect(generateObject).not.toHaveBeenCalled()
+    expect(runs).toHaveLength(1)
+  })
+
+  it('generates again once a minute has passed', async () => {
+    setupDatabase({ lastRunAt: new Date(Date.now() - 61_000) })
+
+    await expect(generateCareerRecommendationsAction()).resolves.toMatchObject({ success: true })
+
+    expect(generateObject).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the user retry at once when the AI call fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { runs } = setupDatabase()
+    ;(generateObject as Mock).mockRejectedValueOnce(new Error('model unavailable'))
+
+    await expect(generateCareerRecommendationsAction()).resolves.toEqual({
+      success: false, error: 'Failed to generate career recommendations',
+    })
+    expect(runs).toHaveLength(0)
+
+    await expect(generateCareerRecommendationsAction()).resolves.toMatchObject({ success: true })
+  })
+
+  it('does not claim a run before the assessment is complete', async () => {
+    const { runs } = setupDatabase({ session: null })
+
+    await expect(generateCareerRecommendationsAction()).resolves.toEqual({
+      success: false, error: 'Complete the assessment before requesting careers',
+    })
+
+    expect(generateObject).not.toHaveBeenCalled()
+    expect(runs).toHaveLength(0)
+  })
 })
 
-function selectWithLimit<T>(rows: T[]) {
-  return {
-    from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockReturnThis(),
-    orderBy: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockResolvedValue(rows),
-  }
+const throttled = {
+  success: false,
+  error: 'Recommendations were just generated — try again in a minute',
 }
 
-function selectWithOrderBy<T>(rows: T[]) {
-  return {
+type Run = Record<string, unknown> & { createdAt: Date }
+
+// Keeps recommendation runs in memory across calls. claimRecommendationRun is
+// mocked as atomic here; recommendation-run.test.ts covers how it gets that
+// from Postgres.
+function setupDatabase({ lastRunAt, session = completedSession, interests = [] }: {
+  lastRunAt?: Date
+  session?: typeof completedSession | null
+  interests?: { interest: string }[]
+} = {}) {
+  const runs: Run[] = lastRunAt ? [{ createdAt: lastRunAt }] : []
+  ;(claimRecommendationRun as Mock).mockImplementation(async (values: object) => {
+    if (runs.some(run => Date.now() - run.createdAt.getTime() < 60_000)) return null
+    runs.push({ ...values, id: 'run-1', createdAt: new Date() })
+    return 'run-1'
+  })
+  ;(releaseRecommendationRun as Mock).mockImplementation(async (id: string) => {
+    runs.splice(runs.findIndex(run => run.id === id), 1)
+  })
+  ;(db.select as Mock).mockImplementation(() => ({
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
-    orderBy: vi.fn().mockResolvedValue(rows),
-  }
+    orderBy: vi.fn(() => Object.assign(Promise.resolve(interests), {
+      limit: async () => session ? [session] : [],
+    })),
+  }))
+  ;(db.insert as Mock).mockReturnValue({ values: vi.fn() })
+  ;(db.update as Mock).mockReturnValue({ set: () => ({ where: async () => undefined }) })
+  ;(db.batch as Mock).mockResolvedValue([])
+  return { runs }
 }

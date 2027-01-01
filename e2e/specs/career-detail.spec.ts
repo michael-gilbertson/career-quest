@@ -73,7 +73,7 @@ test.describe('Career detail page', () => {
       VALUES (${runId}, ${userId}, 1, ${SAMPLE_CODE}, ${SAMPLE_SLUG}, 'Registered Nurses', 'd', 'You care about helping people.', 'Fast', '$80k')
     `
     await page.goto(`/careers/${SAMPLE_SLUG}`)
-    await expect(page.getByText('Why it fits you').first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Why it fits you', exact: true })).toBeVisible()
     await expect(page.getByText(/You care about helping people/)).toBeVisible()
   })
 })

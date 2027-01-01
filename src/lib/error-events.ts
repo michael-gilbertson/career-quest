@@ -8,6 +8,7 @@ const MAX_STACK_LENGTH = 8_000
 const MAX_DIGEST_LENGTH = 200
 const MAX_ROUTE_LENGTH = 500
 const MAX_METHOD_LENGTH = 20
+const MAX_USER_ID_LENGTH = 500
 const MAX_USER_AGENT_LENGTH = 500
 const MAX_COMPONENT_STACK_LENGTH = 8_000
 
@@ -81,7 +82,7 @@ export async function captureErrorEvent(input: CaptureErrorEventInput): Promise<
       digest: trimText(input.digest, MAX_DIGEST_LENGTH),
       route: trimText(input.route, MAX_ROUTE_LENGTH),
       method: trimText(input.method, MAX_METHOD_LENGTH),
-      userId: trimText(input.userId, MAX_ROUTE_LENGTH),
+      userId: trimText(input.userId, MAX_USER_ID_LENGTH),
       userAgent: trimText(input.userAgent, MAX_USER_AGENT_LENGTH),
       componentStack: trimText(input.componentStack, MAX_COMPONENT_STACK_LENGTH),
       metadata: safeMetadata(input.metadata),
